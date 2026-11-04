@@ -109,9 +109,11 @@ def main():
     # --- m9: 年份误报（个人历史 vs 政策历史） ---
     assert not detect_historical_intent("我2019年缴存的公积金怎么提取"), "个人历史年份不应触发"
     assert not detect_historical_intent("2018年买的房子现在能落户吗"), "个人购房年份不应触发"
+    assert not detect_historical_intent("入职之前的社保怎么算"), "裸词之前不应触发（残留 m9-1）"
     assert detect_historical_intent("2019年买房的契税标准是多少"), "政策历史年份应触发"
     assert detect_historical_intent("2022 年时公积金提取的规定是什么"), "原有用例保持"
-    print("[OK] m9: 年份启发式区分个人历史/政策历史")
+    assert detect_historical_intent("2020年的公积金缴存基数是多少"), "基数类政策历史应触发（残留 m9-2）"
+    print("[OK] m9: 年份启发式区分个人历史/政策历史（含残留项回归）")
 
     conn.close()
     admin = admin_conn("postgres")
