@@ -1,0 +1,36 @@
+"""修订链加载与落库：data/supersede-mappings.md（人工维护）→ policies.supersedes_id。
+
+DB 约束（chk_supersedes_status / FK）保证非法映射被拒。
+"""
+
+
+def load_supersede_mappings(path: str) -> list[dict]:
+    """解析映射表，返回 [{doc_no, supersedes_doc_no, note}]"""
+    maps = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line.startswith("| 郑政"):
+                continue
+            parts = [p.strip() for p in line.strip("|").split("|")]
+            if len(parts) < 2 or not parts[0] or not parts[1]:
+                continue
+            maps.append({"doc_no": parts[0], "supersedes_doc_no": parts[1],
+                         "note": parts[2] if len(parts) > 2 else ""})
+    return maps
+
+
+def apply_supersedes(conn, mappings: list[dict]) -> int:
+    """落库：按 doc_no 找源行，按 supersedes_doc_no 找目标行，写 supersedes_id。
+
+    返回成功写入条数；非法映射由 DB 约束拒绝并抛异常。
+    """
+    applied = 0
+    for m in mappings:
+        cur = conn.execute(
+            "UPDATE policies SET supersedes_id ="
+            " (SELECT id FROM policies WHERE doc_no = %s)"
+            " WHERE doc_no = %s",
+            (m["supersedes_doc_no"], m["doc_no"])).rowcount
+        applied += cur
+    return applied
