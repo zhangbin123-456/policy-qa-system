@@ -10,6 +10,33 @@ from rag.ingest.whitelist_loader import load_whitelist
 NOTE = "列入郑政〔2025〕14号附件1继续有效目录"
 
 
+def resolve_sources(sources: list[dict]) -> tuple[dict, list[str]]:
+    """同文号多源判定（FR-008）：按传入顺序（时间升序）合并，后者（最新清单）覆盖。
+
+    sources = [{source: 来源文号, entries: {doc_no: 清单状态}}, ...]
+    返回 (merged: {doc_no: (状态, 来源文号)}, conflict_log_lines)
+    """
+    merged: dict = {}
+    seen: dict = {}
+    log_lines: list[str] = []
+    for s in sources:
+        for doc_no, status in s["entries"].items():
+            if doc_no in seen and seen[doc_no][0] != status:
+                log_lines.append(
+                    f"{doc_no} | {seen[doc_no][1]} | {s['source']} | 以 {s['source']} 为准")
+            seen[doc_no] = (status, s["source"])
+            merged[doc_no] = (status, s["source"])
+    return merged, log_lines
+
+
+def write_conflict_log(path: str, lines: list[str]) -> None:
+    """冲突日志追加写（data/validity-conflicts.log）"""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        for line in lines:
+            f.write(line + "\n")
+
+
 def annotate(rows: list[dict], whitelist_map: dict) -> tuple[list[dict], list[str]]:
     """纯函数：rows=[{id, doc_no, ...}] → (标注后 rows, 未覆盖 doc_no 队列)"""
     out, queue = [], []
