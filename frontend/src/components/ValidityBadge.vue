@@ -5,6 +5,8 @@ import { computed } from "vue";
  * ValidityBadge：四状态时效角标（契约 §5 文案 + DESIGN.md §PolicyStatusBadge 形态）
  * 自绘特色组件（宪法 D8）：6px 状态点 + 结构化文案；方角 4px 档位（§Shapes，不胶囊）。
  * 语义色：§Colors Semantic Lifecycle Accents；未确认 = 中性变体（契约 §5 设计缺口约定）。
+ * 样式载体：Tailwind 工具类（frontend/src/style.css 扫描 src 生成；设计债 D6——
+ * 当前仅亮色类，v1.1 补暗色时以 DESIGN.md 暗色变体替换本文件类名）。
  */
 const props = defineProps<{ status: string }>();
 
