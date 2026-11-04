@@ -48,10 +48,12 @@ def main():
     conn = admin_conn(TEST_DB)
     conn.execute(open(MIGRATION, encoding="utf-8").read())
 
-    # 种子：已修订源行 ×2 + 现行目标行 ×2（映射的双方）
-    pairs = [(m["doc_no"], "已修订") for m in maps] + \
-            [(m["supersedes_doc_no"], "现行有效") for m in maps]
-    for doc_no, status in pairs:
+    # 种子：已修订源行 ×2 + 现行目标行 ×2（映射的双方，按文号去重）
+    pairs = {}
+    for m in maps:
+        pairs[m["doc_no"]] = "已修订"
+        pairs[m["supersedes_doc_no"]] = "现行有效"
+    for doc_no, status in pairs.items():
         conn.execute(
             "INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,"
             " source_url) VALUES (%s, %s, '测试机关', '2025-01-01', %s, 'https://e.com')",

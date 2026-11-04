@@ -23,10 +23,15 @@ def load_supersede_mappings(path: str) -> list[dict]:
 def apply_supersedes(conn, mappings: list[dict]) -> int:
     """落库：按 doc_no 找源行，按 supersedes_doc_no 找目标行，写 supersedes_id。
 
+    仅 status=已修订 的源行落库（DB 约束）；已废止→现行 替代在检索层组装（FR-004）。
     返回成功写入条数；非法映射由 DB 约束拒绝并抛异常。
     """
     applied = 0
     for m in mappings:
+        row = conn.execute(
+            "SELECT status FROM policies WHERE doc_no = %s", (m["doc_no"],)).fetchone()
+        if row is None or row[0] != "已修订":
+            continue  # 已废止/未确认的替代关系不进 DB
         cur = conn.execute(
             "UPDATE policies SET supersedes_id ="
             " (SELECT id FROM policies WHERE doc_no = %s)"
