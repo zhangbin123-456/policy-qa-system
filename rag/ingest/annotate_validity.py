@@ -30,18 +30,25 @@ def resolve_sources(sources: list[dict]) -> tuple[dict, list[str]]:
 
 
 def write_conflict_log(path: str, lines: list[str]) -> None:
-    """冲突日志追加写（data/validity-conflicts.log）"""
+    """冲突日志追加写（data/validity-conflicts.log），每行带时间戳（data-model logged_at）"""
+    import datetime as _dt
+    stamp = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
         for line in lines:
-            f.write(line + "\n")
+            f.write(f"{stamp} | {line}\n")
 
 
 def annotate(rows: list[dict], whitelist_map: dict) -> tuple[list[dict], list[str]]:
-    """纯函数：rows=[{id, doc_no, ...}] → (标注后 rows, 未覆盖 doc_no 队列)"""
+    """纯函数：rows=[{id, doc_no, ...}] → (标注后 rows, 未覆盖 doc_no 队列)
+
+    命中且清单状态为「继续有效」→ 现行有效 + note；清单行状态非继续有效
+    （如混入废止条目）→ 未确认入队（不得反标现行有效，宪法 II）。
+    """
     out, queue = [], []
     for r in rows:
-        if r["doc_no"] in whitelist_map:
+        entry = whitelist_map.get(r["doc_no"])
+        if entry and entry.get("status") == "继续有效":
             out.append({**r, "status": "现行有效", "validity_note": NOTE})
         else:
             out.append({**r, "status": "未确认", "validity_note": None})

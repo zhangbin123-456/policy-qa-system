@@ -17,6 +17,7 @@ DIM = 1024
 # (title, doc_no, status, publish_date, repeal_date, validity_note, dim, val)
 SAMPLES = [
     ("现行替代样例", "郑政〔2024〕88号", "现行有效", "2024-01-01", None, None, 0, 0.9),
+    ("修订链目标样例二", "郑政〔2023〕66号", "现行有效", "2023-01-01", None, None, 7, 0.9),
     ("修订链源样例", "郑政〔2020〕99号", "已修订", "2020-01-01", None, "修订中", 1, 0.9),
     ("废止有替代样例", "郑政〔2018〕55号", "已废止", "2018-01-01", "2024-01-01",
      "依据清理公告判定", 2, 0.9),
@@ -46,8 +47,9 @@ def seed_dev_samples(conn) -> dict:
             (title, doc_no, pub, status, repeal, note, vec(dim, val)))
 
     maps = load_supersede_mappings(os.path.join(ROOT, "data", "supersede-mappings.md"))
-    applied = apply_supersedes(conn, maps)
-    return {"seeded": len(SAMPLES), "supersedes_applied": applied}
+    res = apply_supersedes(conn, maps)
+    return {"seeded": len(SAMPLES), "supersedes_applied": res["applied"],
+            "supersedes_missing": res["missing"]}
 
 
 if __name__ == "__main__":

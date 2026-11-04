@@ -43,16 +43,31 @@ def parse_clauses(text: str) -> list[dict]:
 
 
 def _fallback_split(text: str) -> list[dict]:
-    """无条款结构：按段落聚合，单段不超过 800 字（目标 512-800）。"""
+    """无条款结构：按段落聚合，单段不超过 800 字（目标 512-800）。
+    超长段落（无空行分隔）按句号二次切分。"""
     paras = [p for p in text.split("\n\n") if p.strip()]
-    chunks, buf, size = [], [], 0
+    units = []
     for p in paras:
-        if buf and size + len(p) > MAX_FALLBACK_CHARS:
+        if len(p) <= MAX_FALLBACK_CHARS:
+            units.append(p)
+        else:
+            # 按句号切分，保证每个 unit ≤800 字
+            buf = ""
+            for sent in p.replace("。", "。\n").split("\n"):
+                if len(buf) + len(sent) > MAX_FALLBACK_CHARS and buf:
+                    units.append(buf)
+                    buf = ""
+                buf += sent
+            if buf:
+                units.append(buf)
+    chunks, buf, size = [], [], 0
+    for u in units:
+        if buf and size + len(u) > MAX_FALLBACK_CHARS:
             chunks.append({"clause_no": None, "chapter": None,
                            "text": "\n\n".join(buf).strip()})
             buf, size = [], 0
-        buf.append(p)
-        size += len(p)
+        buf.append(u)
+        size += len(u)
     if buf:
         chunks.append({"clause_no": None, "chapter": None,
                        "text": "\n\n".join(buf).strip()})

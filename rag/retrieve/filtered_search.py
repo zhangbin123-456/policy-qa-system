@@ -5,7 +5,10 @@ include_historical=True 时放行 已废止/已修订（FR-003），并为：
 - 已修订 附 replacement（DB 修订链 supersedes_id 目标）
 - 已废止 附 replacement（映射表，人工维护）或 official_guidance 引导标记（FR-004）
 """
+import datetime as _dt
+
 DEFAULT_TOP_K = 30
+VECTOR_DIM = 1024
 
 _SELECT = """
     SELECT p.id, p.doc_no, p.title, p.status, p.publish_date,
@@ -16,6 +19,24 @@ _SELECT = """
 """
 
 _STALE = "CURRENT_DATE - INTERVAL '5 years'"
+
+
+def _stale_cutoff(today: _dt.date) -> _dt.date:
+    """5 年前的日历日期；闰日钳到 2/28（与 PG INTERVAL '5 years' 语义一致）"""
+    try:
+        return _dt.date(today.year - 5, today.month, today.day)
+    except ValueError:
+        return _dt.date(today.year - 5, 2, 28)
+
+
+def validate_vector(query_vector: list[float]) -> str:
+    """校验维度与数值，返回 pgvector 字面量字符串"""
+    if len(query_vector) != VECTOR_DIM:
+        raise ValueError(f"查询向量维度应为 {VECTOR_DIM}，实际 {len(query_vector)}")
+    try:
+        return "[" + ",".join(str(float(x)) for x in query_vector) + "]"
+    except (TypeError, ValueError) as e:
+        raise ValueError("查询向量必须为数值列表") from e
 
 
 def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
@@ -33,7 +54,7 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
     返回 [{id, doc_no, title, status, score, replacement, official_guidance,
           needs_disclaimer}]
     """
-    vec = "[" + ",".join(str(float(x)) for x in query_vector) + "]"
+    vec = validate_vector(query_vector)
     if include_historical:
         where = ("WHERE p.status IN ('现行有效', '已废止', '已修订')"
                  " AND p.embedding IS NOT NULL")
@@ -67,8 +88,7 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
         target_titles = {r[0]: r[1] for r in trows}
 
     out = []
-    import datetime as _dt
-    cutoff = _dt.date.today().replace(year=_dt.date.today().year - 5)
+    cutoff = _stale_cutoff(_dt.date.today())
     wl = set(whitelist_doc_nos) if whitelist_doc_nos is not None else None
     for r in rows:
         status = r[3]

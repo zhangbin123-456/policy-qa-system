@@ -2,6 +2,8 @@
 
 契约 §4：PolicyValidityCard 列表 + 固定文案，无任何生成答案文字。
 """
+from rag.retrieve.filtered_search import validate_vector
+
 DEGRADE_MESSAGE = "服务暂时不可用，以下为检索到的相关政策文件（供参考）"
 
 
@@ -10,7 +12,7 @@ def build_degrade_cards(conn, query_vector: list[float], top_k: int = 5) -> dict
 
     返回 {"message": 固定文案, "cards": [PolicyValidityCard 八字段…]}
     """
-    vec = "[" + ",".join(str(float(x)) for x in query_vector) + "]"
+    vec = validate_vector(query_vector)
     rows = conn.execute(
         """
         SELECT p.doc_no, p.title, p.status,

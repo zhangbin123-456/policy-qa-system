@@ -60,9 +60,10 @@ def main():
             (f"样例{doc_no}", doc_no, status))
 
     # 落库
-    applied = apply_supersedes(conn, maps)
-    assert applied == len(maps), f"应落 {len(maps)} 条映射，实际 {applied}"
-    print(f"[OK] 落库 {applied} 条")
+    res = apply_supersedes(conn, maps)
+    assert res["applied"] == len(maps), f"应落 {len(maps)} 条映射，实际 {res}"
+    assert res["missing"] == [], f"目标都应存在，missing={res['missing']}"
+    print(f"[OK] 落库 {res['applied']} 条，missing={res['missing']}")
 
     # 映射查询返回现行版本信息
     for m in maps:
