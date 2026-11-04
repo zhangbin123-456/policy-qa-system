@@ -1,26 +1,65 @@
 """时效过滤检索：向量 + 元数据同查询。
 
 默认条件：status = '现行有效'（FR-002），已废止默认排除。
+include_historical=True 时放行 已废止/已修订（FR-003），并为：
+- 已修订 附 replacement（DB 修订链 supersedes_id 目标）
+- 已废止 附 replacement（映射表，人工维护）或 official_guidance 引导标记（FR-004）
 """
 DEFAULT_TOP_K = 30
 
+_SELECT = """
+    SELECT p.id, p.doc_no, p.title, p.status,
+           1 - (p.embedding <=> %s::vector) AS score,
+           s.doc_no AS s_doc_no, s.title AS s_title
+    FROM policies p
+    LEFT JOIN policies s ON s.id = p.supersedes_id
+"""
 
-def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K) -> list[dict]:
-    """按余弦相似度检索现行有效条款。
 
-    返回 [{id, doc_no, title, status, score}]，score = 余弦相似度（1 - <=> 距离）。
+def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
+                    include_historical: bool = False,
+                    supersede_maps: list[dict] | None = None) -> list[dict]:
+    """按余弦相似度检索。
+
+    supersede_maps: [{doc_no, supersedes_doc_no, note}]（已废止→现行 人工映射，
+    仅当 include_historical=True 时用于组装废止替代依据）。
+    返回 [{id, doc_no, title, status, score, replacement, official_guidance}]
     """
     vec = "[" + ",".join(str(float(x)) for x in query_vector) + "]"
+    if include_historical:
+        where = "WHERE p.status IN ('现行有效', '已废止', '已修订') AND p.embedding IS NOT NULL"
+    else:
+        where = "WHERE p.status = '现行有效' AND p.embedding IS NOT NULL"
     rows = conn.execute(
-        """
-        SELECT id, doc_no, title, status,
-               1 - (embedding <=> %s::vector) AS score
-        FROM policies
-        WHERE status = '现行有效' AND embedding IS NOT NULL
-        ORDER BY embedding <=> %s::vector
-        LIMIT %s
-        """,
-        (vec, vec, top_k),
-    ).fetchall()
-    return [{"id": r[0], "doc_no": r[1], "title": r[2], "status": r[3],
-             "score": float(r[4])} for r in rows]
+        _SELECT + where + " ORDER BY p.embedding <=> %s::vector LIMIT %s",
+        (vec, vec, top_k)).fetchall()
+
+    # 已废止→现行 替代映射（供无 DB 修订链的废止文件用）
+    map_by_doc = {m["doc_no"]: m for m in (supersede_maps or [])}
+    targets = {m["supersedes_doc_no"] for m in (supersede_maps or [])}
+    target_titles = {}
+    if targets:
+        trows = conn.execute(
+            "SELECT doc_no, title FROM policies WHERE doc_no = ANY(%s)",
+            (list(targets),)).fetchall()
+        target_titles = {r[0]: r[1] for r in trows}
+
+    out = []
+    for r in rows:
+        status = r[3]
+        replacement = None
+        guidance = False
+        if status == "已修订":
+            if r[5]:
+                replacement = {"doc_no": r[5], "title": r[6]}
+        elif status == "已废止":
+            m = map_by_doc.get(r[1])
+            if m and m["supersedes_doc_no"] in target_titles:
+                replacement = {"doc_no": m["supersedes_doc_no"],
+                               "title": target_titles[m["supersedes_doc_no"]]}
+            else:
+                guidance = True  # 无替代 → 官方渠道引导标记
+        out.append({"id": r[0], "doc_no": r[1], "title": r[2], "status": status,
+                    "score": float(r[4]), "replacement": replacement,
+                    "official_guidance": guidance})
+    return out
