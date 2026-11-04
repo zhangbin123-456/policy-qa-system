@@ -7,6 +7,10 @@ const pool = new Pool({
   user: process.env.POSTGRES_USER || "postgres",
   password: process.env.POSTGRES_PASSWORD || "policy_dev_pw",
   database: process.env.POSTGRES_DB || "postgres",
+  connectionTimeoutMillis: 3000,  // DB 不可达时快速失败（I2）
+  query_timeout: 5000,
+  statement_timeout: 5000,
+  idleTimeoutMillis: 30000,
 });
 
 const app = createApp(pool);
