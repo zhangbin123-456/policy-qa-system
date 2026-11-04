@@ -8,23 +8,28 @@ include_historical=True 时放行 已废止/已修订（FR-003），并为：
 DEFAULT_TOP_K = 30
 
 _SELECT = """
-    SELECT p.id, p.doc_no, p.title, p.status,
+    SELECT p.id, p.doc_no, p.title, p.status, p.publish_date,
            1 - (p.embedding <=> %s::vector) AS score,
            s.doc_no AS s_doc_no, s.title AS s_title
     FROM policies p
     LEFT JOIN policies s ON s.id = p.supersedes_id
 """
 
+_STALE = "CURRENT_DATE - INTERVAL '5 years'"
+
 
 def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                     include_historical: bool = False,
                     supersede_maps: list[dict] | None = None,
-                    include_unconfirmed: bool = False) -> list[dict]:
+                    include_unconfirmed: bool = False,
+                    whitelist_doc_nos: set[str] | list[str] | None = None) -> list[dict]:
     """按余弦相似度检索。
 
     supersede_maps: [{doc_no, supersedes_doc_no, note}]（已废止→现行 人工映射，
     仅当 include_historical=True 时用于组装废止替代依据）。
     include_unconfirmed=True 时召回未确认文件并附 needs_disclaimer（FR-005，契约 §3）。
+    whitelist_doc_nos: 现行有效对照表文号集；提供时对"发布 >5 年且不在清单"的
+    现行有效条目降权并附 needs_disclaimer（FR-006）。
     返回 [{id, doc_no, title, status, score, replacement, official_guidance,
           needs_disclaimer}]
     """
@@ -37,9 +42,19 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                  " AND p.embedding IS NOT NULL")
     else:
         where = "WHERE p.status = '现行有效' AND p.embedding IS NOT NULL"
-    rows = conn.execute(
-        _SELECT + where + " ORDER BY p.embedding <=> %s::vector LIMIT %s",
-        (vec, vec, top_k)).fetchall()
+
+    if whitelist_doc_nos is not None:
+        order = (
+            " ORDER BY (1 - (p.embedding <=> %s::vector)) *"
+            " CASE WHEN (p.publish_date < " + _STALE +
+            " AND NOT (p.doc_no = ANY(%s))) THEN 0.5 ELSE 1.0 END DESC LIMIT %s")
+        rows = conn.execute(
+            _SELECT + where + order,
+            (vec, vec, list(whitelist_doc_nos), top_k)).fetchall()
+    else:
+        rows = conn.execute(
+            _SELECT + where + " ORDER BY p.embedding <=> %s::vector LIMIT %s",
+            (vec, vec, top_k)).fetchall()
 
     # 已废止→现行 替代映射（供无 DB 修订链的废止文件用）
     map_by_doc = {m["doc_no"]: m for m in (supersede_maps or [])}
@@ -52,14 +67,17 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
         target_titles = {r[0]: r[1] for r in trows}
 
     out = []
+    import datetime as _dt
+    cutoff = _dt.date.today().replace(year=_dt.date.today().year - 5)
+    wl = set(whitelist_doc_nos) if whitelist_doc_nos is not None else None
     for r in rows:
         status = r[3]
         replacement = None
         guidance = False
         disclaimer = False
         if status == "已修订":
-            if r[5]:
-                replacement = {"doc_no": r[5], "title": r[6]}
+            if r[6]:
+                replacement = {"doc_no": r[6], "title": r[7]}
         elif status == "已废止":
             m = map_by_doc.get(r[1])
             if m and m["supersedes_doc_no"] in target_titles:
@@ -69,8 +87,11 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                 guidance = True  # 无替代 → 官方渠道引导标记
         elif status == "未确认":
             disclaimer = True  # 契约 §3：消费方 MUST 渲染提示
+        elif status == "现行有效" and wl is not None:
+            if r[4] is not None and r[4] < cutoff and r[1] not in wl:
+                disclaimer = True  # FR-006：超龄且不在清单
         out.append({"id": r[0], "doc_no": r[1], "title": r[2], "status": status,
-                    "score": float(r[4]), "replacement": replacement,
+                    "score": float(r[5]), "replacement": replacement,
                     "official_guidance": guidance,
                     "needs_disclaimer": disclaimer})
     return out
