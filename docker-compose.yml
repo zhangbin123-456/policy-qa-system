@@ -1,0 +1,28 @@
+# PG16 + pgvector（复用课程项目 deploy/database/compose.yml 编排模式）
+# 本地开发：docker compose up -d；连接 127.0.0.1:55432
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policy_dev_pw} # 仅本地开发默认值
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}"
+          psql -h 127.0.0.1 -U "$${POSTGRES_USER}" -d postgres
+          -v ON_ERROR_STOP=1 -c "SELECT 1" >/dev/null 2>&1
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
