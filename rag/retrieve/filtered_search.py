@@ -18,16 +18,23 @@ _SELECT = """
 
 def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                     include_historical: bool = False,
-                    supersede_maps: list[dict] | None = None) -> list[dict]:
+                    supersede_maps: list[dict] | None = None,
+                    include_unconfirmed: bool = False) -> list[dict]:
     """按余弦相似度检索。
 
     supersede_maps: [{doc_no, supersedes_doc_no, note}]（已废止→现行 人工映射，
     仅当 include_historical=True 时用于组装废止替代依据）。
-    返回 [{id, doc_no, title, status, score, replacement, official_guidance}]
+    include_unconfirmed=True 时召回未确认文件并附 needs_disclaimer（FR-005，契约 §3）。
+    返回 [{id, doc_no, title, status, score, replacement, official_guidance,
+          needs_disclaimer}]
     """
     vec = "[" + ",".join(str(float(x)) for x in query_vector) + "]"
     if include_historical:
-        where = "WHERE p.status IN ('现行有效', '已废止', '已修订') AND p.embedding IS NOT NULL"
+        where = ("WHERE p.status IN ('现行有效', '已废止', '已修订')"
+                 " AND p.embedding IS NOT NULL")
+    elif include_unconfirmed:
+        where = ("WHERE p.status IN ('现行有效', '未确认')"
+                 " AND p.embedding IS NOT NULL")
     else:
         where = "WHERE p.status = '现行有效' AND p.embedding IS NOT NULL"
     rows = conn.execute(
@@ -49,6 +56,7 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
         status = r[3]
         replacement = None
         guidance = False
+        disclaimer = False
         if status == "已修订":
             if r[5]:
                 replacement = {"doc_no": r[5], "title": r[6]}
@@ -59,7 +67,10 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                                "title": target_titles[m["supersedes_doc_no"]]}
             else:
                 guidance = True  # 无替代 → 官方渠道引导标记
+        elif status == "未确认":
+            disclaimer = True  # 契约 §3：消费方 MUST 渲染提示
         out.append({"id": r[0], "doc_no": r[1], "title": r[2], "status": status,
                     "score": float(r[4]), "replacement": replacement,
-                    "official_guidance": guidance})
+                    "official_guidance": guidance,
+                    "needs_disclaimer": disclaimer})
     return out
