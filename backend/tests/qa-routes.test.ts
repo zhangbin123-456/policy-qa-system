@@ -16,6 +16,10 @@ function hit(): RetrieverResult {
     excerpt: "租房提取公积金的，应当提供……",
     source_url: "https://example.com/sample",
     needs_disclaimer: false,
+    publish_date: "2025-01-01",
+    repeal_date: null,
+    validity_note: null,
+    supersedes: null,
   };
 }
 

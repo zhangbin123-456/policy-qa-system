@@ -85,10 +85,16 @@ def retrieve_hits(
     out = []
     for h in top:
         row = conn.execute(
-            "SELECT content_md, source_url FROM policies WHERE id = %s",
+            "SELECT p.content_md, p.source_url,"
+            " to_char(p.publish_date, 'YYYY-MM-DD'),"
+            " to_char(p.repeal_date, 'YYYY-MM-DD'), p.validity_note,"
+            " s.doc_no, s.title"
+            " FROM policies p LEFT JOIN policies s ON s.id = p.supersedes_id"
+            " WHERE p.id = %s",
             (h["id"],),
         ).fetchone()
-        content_md, source_url = row if row else (None, None)
+        content_md, source_url, pub, repeal, note, s_doc, s_title = (
+            row if row else (None, None, None, None, None, None, None))
         excerpts = extract_excerpts(content_md, question, top_n=1) if content_md else []
         ex = excerpts[0] if excerpts else {"clause": None, "text": None}
         out.append({
@@ -100,6 +106,11 @@ def retrieve_hits(
             "excerpt": ex["text"],
             "source_url": source_url or "",
             "needs_disclaimer": bool(h.get("needs_disclaimer")),
+            # PolicyValidityCard 字段（001 契约 §1，degrade 卡片组装用）
+            "publish_date": pub,
+            "repeal_date": repeal,
+            "validity_note": note,
+            "supersedes": {"doc_no": s_doc, "title": s_title} if s_doc else None,
         })
     return out
 

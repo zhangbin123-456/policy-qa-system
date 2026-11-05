@@ -84,9 +84,10 @@ def main() -> int:
         check("向量相关条目排前", hits[0]["doc_no"] == "郑政〔2025〕14号",
               f"top={hits[0]['doc_no'] if hits else None}")
 
-        # 2) 字段形状（002 契约 citations refs 数据源）
+        # 2) 字段形状（002 契约 citations refs 数据源 + PolicyValidityCard 字段）
         need = {"doc_no", "title", "status", "score", "clause", "excerpt",
-                "source_url", "needs_disclaimer"}
+                "source_url", "needs_disclaimer", "publish_date", "repeal_date",
+                "validity_note", "supersedes"}
         missing = need - set(hits[0].keys())
         check("字段形状齐全", not missing, f"missing={sorted(missing)}")
         check("excerpt 为相关条款片段", hits[0]["clause"] == "第五条",

@@ -15,7 +15,7 @@ import {
 } from "./citation-guard";
 import type { SessionStore } from "./session-store";
 
-/** 检索条目（rag 检索服务返回：001 过滤结果 + 条款片段） */
+/** 检索条目（rag 检索服务返回：001 过滤结果 + 条款片段 + 卡片字段） */
 export interface RetrieverResult {
   doc_no: string;
   title: string;
@@ -25,6 +25,11 @@ export interface RetrieverResult {
   excerpt: string | null;
   source_url: string;
   needs_disclaimer: boolean;
+  // PolicyValidityCard 字段（001 契约 §1，degrade 卡片组装用）
+  publish_date: string | null;
+  repeal_date: string | null;
+  validity_note: string | null;
+  supersedes: { doc_no: string; title: string } | null;
 }
 
 export interface CitationRef {
@@ -42,8 +47,38 @@ export type QaEvent =
   | { type: "citations"; refs: CitationRef[] }
   | { type: "disclaimer"; text: string }
   | { type: "done"; latency_ms: number }
-  | { type: "degrade"; cards: unknown[] }
+  | { type: "degrade"; message: string; cards: PolicyValidityCard[] }
   | { type: "error"; message: string };
+
+/** 001 契约 §1 PolicyValidityCard（degrade 卡片形状） */
+export interface PolicyValidityCard {
+  doc_no: string;
+  title: string;
+  status: string;
+  publish_date: string | null;
+  repeal_date: string | null;
+  validity_note: string | null;
+  supersedes: { doc_no: string; title: string } | null;
+  source_url: string;
+}
+
+/** 001 契约 §4 降级固定文案（与 rag/retrieve/degrade.py DEGRADE_MESSAGE 一致） */
+export const DEGRADE_MESSAGE =
+  "服务暂时不可用，以下为检索到的相关政策文件（供参考）";
+
+/** 检索条目 → PolicyValidityCard（001 契约 §1 形状） */
+function toValidityCards(hits: RetrieverResult[]): PolicyValidityCard[] {
+  return hits.map((h) => ({
+    doc_no: h.doc_no,
+    title: h.title,
+    status: h.status,
+    publish_date: h.publish_date,
+    repeal_date: h.repeal_date,
+    validity_note: h.validity_note,
+    supersedes: h.supersedes,
+    source_url: h.source_url,
+  }));
+}
 
 export interface QaDeps {
   classify: typeof classify;
@@ -228,12 +263,32 @@ export class QaService {
     // signal 检查：断连时中止流（真实网关靠 fetch abort 抛错，这里双保险）
     const gen = this.deps.generate(buildUserContent(q, hits, ctx), signal);
     let fullText = "";
-    for await (const chunk of gen) {
-      if (signal?.aborted) {
-        throw new Error("流已中断");
+    let emitted = false;
+    try {
+      for await (const chunk of gen) {
+        if (signal?.aborted) {
+          throw new Error("流已中断");
+        }
+        fullText += chunk;
+        yield { type: "delta", text: chunk };
+        emitted = true;
       }
-      fullText += chunk;
-      yield { type: "delta", text: chunk };
+    } catch (e) {
+      if (!emitted) {
+        // 契约：降级流 MUST 只出现 start → degrade，无任何 delta（FR-009）
+        yield {
+          type: "degrade",
+          message: DEGRADE_MESSAGE,
+          cards: toValidityCards(hits),
+        };
+        return "";
+      }
+      // 已发 delta 后失败：degrade 与 delta 互斥（契约 §2）→ error 事件
+      yield {
+        type: "error",
+        message: `生成中断，请重试（${e instanceof Error ? e.message : String(e)}）`,
+      };
+      return "";
     }
     const guard = checkCitations(fullText);
 

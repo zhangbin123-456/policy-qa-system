@@ -18,6 +18,10 @@ function hit(over: Partial<RetrieverResult> = {}): RetrieverResult {
     excerpt: "租房提取公积金的，应当提供……",
     source_url: "https://example.com/sample",
     needs_disclaimer: false,
+    publish_date: "2025-01-01",
+    repeal_date: null,
+    validity_note: null,
+    supersedes: null,
     ...over,
   };
 }
@@ -436,5 +440,51 @@ describe("qa-service 跨域与无结果", () => {
     expect((events[1] as { text: string }).text).toContain("未收录该问题相关文件");
     expect((events[1] as { text: string }).text).toContain("官方渠道");
     expect(events.find((e) => e.type === "citations")).toBeUndefined();
+  });
+});
+
+// ---- T013 失败路径降级（US4，FR-009，001 契约 §4） ----
+
+describe("qa-service 失败降级", () => {
+  test("生成失败（首字节前）：start→degrade，无任何 delta，卡片 8 字段", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        throw new Error("主备全部失败");
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    expect(events.map((e) => e.type)).toEqual(["start", "degrade", "done"]);
+    const deg = events[1] as { message: string; cards: Record<string, unknown>[] };
+    expect(deg.message).toBe("服务暂时不可用，以下为检索到的相关政策文件（供参考）");
+    expect(deg.cards).toHaveLength(1);
+    expect(Object.keys(deg.cards[0]).sort()).toEqual([
+      "doc_no", "publish_date", "repeal_date", "source_url", "status",
+      "supersedes", "title", "validity_note",
+    ]);
+    expect(events.find((e) => e.type === "delta")).toBeUndefined();
+  });
+
+  test("生成中途失败（已发 delta）：发 error 事件（契约：degrade 与 delta 互斥）", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        yield "结论部分";
+        throw new Error("连接中断");
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const types = events.map((e) => e.type);
+    expect(types).toEqual(["start", "delta", "error", "done"]);
+    expect((events[2] as { message: string }).message).toContain("中断");
+    expect(events.find((e) => e.type === "degrade")).toBeUndefined();
+  });
+
+  test("正常流不触发 degrade/error", async () => {
+    const deps = makeDeps();
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    expect(events.find((e) => e.type === "degrade")).toBeUndefined();
+    expect(events.find((e) => e.type === "error")).toBeUndefined();
   });
 });
