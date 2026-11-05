@@ -132,6 +132,13 @@ def main() -> int:
         check("domain=落户（无匹配）返回空", len(hits5) == 0,
               f"len={len(hits5)}")
 
+        # 6) 历史询问自动接线（审查 I-5）：001 detect_historical_intent 判定后
+        #    自动 include_historical，无需调用方传参（FR-005 历史询问按 001 规则）
+        hist = retrieve_hits("之前的规定是什么", conn, fake_embed, top_k=5)
+        hist_docs = [h["doc_no"] for h in hist]
+        check("历史询问自动放行已废止文件", "郑政〔2017〕44号" in hist_docs,
+              f"docs={hist_docs}")
+
         print(f"RESULT: {_ok} ok / {_fail} fail")
         return 1 if _fail else 0
     finally:

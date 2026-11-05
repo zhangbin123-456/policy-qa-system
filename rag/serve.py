@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from rag.retrieve.excerpt import extract_excerpts
 from rag.retrieve.filtered_search import filtered_search
+from rag.retrieve.historical_intent import detect_historical_intent
 from rag.retrieve.hybrid_rerank import hybrid_rerank
 
 CANDIDATE_K = 30  # filtered_search 候选数（rerank 前，001 契约 §2 top_k 默认值）
@@ -67,7 +68,11 @@ def retrieve_hits(
     """检索组装：返回 002 契约 citations refs 数据源形状。
 
     domain（FR-002 域过滤）：仅召回该域文件；跨域问题由调用方按域分别调用。
+    历史询问自动接线（审查 I-5）：001 detect_historical_intent 命中时
+    自动 include_historical（FR-005 历史询问按 001 规则，调用方无需传参）。
     """
+    if detect_historical_intent(question):
+        include_historical = True
     vec = embed_fn(question)
     hits = filtered_search(conn, vec, top_k=CANDIDATE_K,
                            include_historical=include_historical,

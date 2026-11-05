@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Pool } from "pg";
 import { createApp, parseProviderSpec } from "../src/app";
 import { LlmGateway } from "../src/services/llm-gateway";
+import { QA_SYSTEM_PROMPT } from "../src/services/qa-service";
 
 // 审查 I-1 回归：断连取消链在生产装配处断裂（generate 适配器曾丢弃 signal）
 // 审查 I-2 回归：检索失败必须走 error 事件，不得裸抛断流
@@ -78,5 +79,9 @@ describe("app 装配层（审查修复回归）", () => {
       .map((b) => JSON.parse(b.slice(5).trim()));
     expect(events.map((e) => e.type)).toEqual(["start", "error", "done"]);
     expect(events[1].message).toContain("检索");
+  });
+
+  test("I-4：system 前缀含 R2 层级指令（郑州优先 + 注明层级差异）", () => {
+    expect(QA_SYSTEM_PROMPT).toContain("优先引用郑州版并注明层级差异");
   });
 });
