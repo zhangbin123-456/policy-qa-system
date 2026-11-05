@@ -17,6 +17,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 MIGRATIONS = [
     os.path.join(ROOT, "rag", "migrations", "001_policies.sql"),
     os.path.join(ROOT, "rag", "migrations", "002_embedding.sql"),
+    os.path.join(ROOT, "rag", "migrations", "004_add_domain.sql"),
 ]
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("POSTGRES_HOST_PORT", "55432"))
@@ -113,6 +114,22 @@ def main() -> int:
         hits3 = retrieve_hits("租房提取", conn, fake_embed, top_k=5)
         docs3 = [h["doc_no"] for h in hits3]
         check("默认排除已废止", "郑政〔2017〕44号" not in docs3, f"docs={docs3}")
+
+        # 5) domain 域过滤（FR-002：跨域问题按域分别检索，防混用文件）
+        conn.execute(
+            "UPDATE policies SET domain = '公积金' WHERE doc_no = '郑政〔2025〕14号'")
+        conn.execute(
+            "UPDATE policies SET domain = '医保' WHERE doc_no = '郑政通〔2024〕3号'")
+        hits4 = retrieve_hits("租房提取", conn, fake_embed, top_k=5,
+                              domain="公积金")
+        docs4 = [h["doc_no"] for h in hits4]
+        check("domain=公积金 只回公积金文件",
+              all(d != "郑政通〔2024〕3号" for d in docs4) and
+              "郑政〔2025〕14号" in docs4, f"docs={docs4}")
+        hits5 = retrieve_hits("租房提取", conn, fake_embed, top_k=5,
+                              domain="落户")
+        check("domain=落户（无匹配）返回空", len(hits5) == 0,
+              f"len={len(hits5)}")
 
         print(f"RESULT: {_ok} ok / {_fail} fail")
         return 1 if _fail else 0

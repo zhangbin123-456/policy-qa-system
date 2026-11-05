@@ -23,7 +23,10 @@ export function qaRoutes(service: QaService): Hono {
       typeof body.session_id === "string" ? body.session_id : null;
 
     return streamSSE(c, async (stream) => {
-      for await (const ev of service.ask(question, sessionId)) {
+      // 断连 → abort signal 传播到上游 LLM 请求（取消生成，省成本）
+      const ctrl = new AbortController();
+      stream.onAbort(() => ctrl.abort());
+      for await (const ev of service.ask(question, sessionId, ctrl.signal)) {
         if (stream.aborted) return; // 断连即停（课程 stream.ts 同款）
         await stream.writeSSE({ data: JSON.stringify(ev) });
       }

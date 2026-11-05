@@ -47,10 +47,14 @@ export type QaEvent =
 
 export interface QaDeps {
   classify: typeof classify;
-  /** 检索（生产 = HTTP 调 rag 检索服务；测试注入 fake） */
-  retrieve: (question: string) => Promise<RetrieverResult[]>;
-  /** 流式生成（生产 = LlmGateway.generateStream；测试注入 fake） */
-  generate: (userContent: string) => AsyncGenerator<string>;
+  /** 检索（生产 = HTTP 调 rag 检索服务；测试注入 fake）；domain 域过滤（FR-002） */
+  retrieve: (question: string, domain: string) => Promise<RetrieverResult[]>;
+  /** 流式生成（生产 = LlmGateway.generateStream；测试注入 fake）；
+   * signal：客户端断连时取消上游 LLM 请求 */
+  generate: (
+    userContent: string,
+    signal?: AbortSignal,
+  ) => AsyncGenerator<string>;
   /** 游客会话（FR-004 追问链窗口；生产 = SessionStore 单例） */
   sessionStore: SessionStore;
   /** 相关性阈值（FR-007，初始 0.5 可配置） */
@@ -64,6 +68,13 @@ export const ERROR_EMPTY = "请输入政策问题";
 /** 契约 §5 域外拒答（官方渠道按三域入口列出） */
 export const REJECT_TEXT =
   "本产品仅覆盖郑州公积金 / 医保 / 落户政策，建议通过官方渠道查询：" +
+  "郑州住房公积金管理中心（gjj.zhengzhou.gov.cn）、" +
+  "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
+  "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
+
+/** FR-008 检索无结果固定文案 */
+export const NOT_FOUND_TEXT =
+  "未收录该问题相关文件，建议通过官方渠道查询：" +
   "郑州住房公积金管理中心（gjj.zhengzhou.gov.cn）、" +
   "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
   "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
@@ -124,7 +135,11 @@ function historyText(turns: { question: string; answer: string }[]): string {
 export class QaService {
   constructor(private deps: QaDeps) {}
 
-  async *ask(question: string, sessionId: string | null): AsyncGenerator<QaEvent> {
+  async *ask(
+    question: string,
+    sessionId: string | null,
+    signal?: AbortSignal,
+  ): AsyncGenerator<QaEvent> {
     const started = Date.now();
     const sid = sessionId ?? crypto.randomUUID();
     yield { type: "start", session_id: sid };
@@ -151,33 +166,74 @@ export class QaService {
     const isFollowup = cls.is_followup && turns.length > 0;
     const ctx = isFollowup ? historyText(turns) : null;
 
-    // 3) 检索（FR-005 消费 001 + hybrid_rerank）
-    // 检索查询用当前问题（spec 业务流程 §3：历史并入"生成上下文"而非检索）；
-    // 历史混入检索会稀释当前意图（AC-F1-04：那离职后呢 应召回离职条款）。
-    const hits = await this.deps.retrieve(q);
-
-    // 4) 相关性阈值（FR-007，初始 0.5；T012 细化兜底引导）
-    const threshold = this.deps.threshold ?? DEFAULT_THRESHOLD;
-    const topScore = hits.length > 0 ? Math.max(...hits.map((h) => h.score)) : 0;
-    if (hits.length === 0 || topScore < threshold) {
-      yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
-      yield { type: "done", latency_ms: Date.now() - started };
-      return;
+    // 3) 检索 + 生成 + 引用（单域一段；跨域按域分别回答、各自注明依据，FR-002）
+    const domains =
+      cls.domains.length >= 2 ? cls.domains : [cls.domain];
+    const answers: string[] = [];
+    for (const domain of domains) {
+      const gen = this.answerDomain(q, domain, ctx, signal);
+      for (;;) {
+        const r = await gen.next();
+        if (r.done) {
+          if (r.value) answers.push(r.value);
+          break;
+        }
+        yield r.value;
+      }
     }
 
-    // 5) 流式生成（FR-001/011）+ 引用标记校验（T008：全文收集后标注）
-    const gen = this.deps.generate(buildUserContent(q, hits, ctx));
+    // 4) 会话写入（FR-004：一问一答算一轮；跨域答案拼接为一轮）
+    if (answers.length > 0) {
+      this.deps.sessionStore.append(sid, {
+        question: q,
+        answer: answers.join("\n"),
+      });
+    }
+
+    yield { type: "done", latency_ms: Date.now() - started };
+  }
+
+  /**
+   * 单域完整流程：检索 → 阈值/无结果分支 → 流式生成 → citations + disclaimer。
+   * 返回该域答案全文（供会话写入）。
+   */
+  private async *answerDomain(
+    q: string,
+    domain: string,
+    ctx: string | null,
+    signal?: AbortSignal,
+  ): AsyncGenerator<QaEvent, string> {
+    // 检索（FR-005 消费 001 + hybrid_rerank；domain 域过滤防跨域混用文件）
+    const hits = await this.deps.retrieve(q, domain);
+
+    // 检索无结果（FR-008）：明示未收录 + 官方渠道引导，不发生成
+    if (hits.length === 0) {
+      yield { type: "delta", text: NOT_FOUND_TEXT };
+      return "";
+    }
+
+    // 相关性阈值（FR-007，初始 0.5；T012 细化兜底引导）
+    const threshold = this.deps.threshold ?? DEFAULT_THRESHOLD;
+    const topScore = Math.max(...hits.map((h) => h.score));
+    if (topScore < threshold) {
+      yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
+      return "";
+    }
+
+    // 流式生成（FR-001/011）+ 引用标记校验（T008：全文收集后标注）
+    // signal 检查：断连时中止流（真实网关靠 fetch abort 抛错，这里双保险）
+    const gen = this.deps.generate(buildUserContent(q, hits, ctx), signal);
     let fullText = "";
     for await (const chunk of gen) {
+      if (signal?.aborted) {
+        throw new Error("流已中断");
+      }
       fullText += chunk;
       yield { type: "delta", text: chunk };
     }
     const guard = checkCitations(fullText);
 
-    // 会话写入（FR-004：一问一答算一轮，窗口裁剪由 session-store 负责）
-    this.deps.sessionStore.append(sid, { question: q, answer: fullText });
-
-    // 6) 事件组装（契约 §2：start → delta* → citations → (disclaimer?) → done）
+    // 事件组装（契约 §2：delta* → citations → (disclaimer?)）
     yield {
       type: "citations",
       refs: hits.map((h, i) => ({
@@ -198,6 +254,6 @@ export class QaService {
     if (hits.some((h) => h.needs_disclaimer)) {
       yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
     }
-    yield { type: "done", latency_ms: Date.now() - started };
+    return fullText;
   }
 }

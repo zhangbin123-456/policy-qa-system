@@ -26,6 +26,7 @@ SAMPLES = [
         "title": "郑州市住房公积金提取管理办法",
         "doc_no": "郑政〔2025〕14号",
         "status": "现行有效",
+        "domain": "公积金",
         "publish_date": "2025-01-01",
         "source_url": "https://example.com/gjj-tiqu",
         "content_md": (
@@ -40,6 +41,7 @@ SAMPLES = [
         "title": "郑州市基本医疗保险住院报销办法",
         "doc_no": "郑政通〔2024〕3号",
         "status": "现行有效",
+        "domain": "医保",
         "publish_date": "2024-03-01",
         "source_url": "https://example.com/yibao-zhuyuan",
         "content_md": (
@@ -62,10 +64,10 @@ def main() -> int:
                 "DELETE FROM policies WHERE doc_no = %s", (s["doc_no"],))
             conn.execute(
                 "INSERT INTO policies (title, doc_no, issuing_org, publish_date,"
-                " status, source_url, content_md, embedding)"
-                " VALUES (%s, %s, '郑州市政府', %s, %s, %s, %s, %s::vector)",
+                " status, domain, source_url, content_md, embedding)"
+                " VALUES (%s, %s, '郑州市政府', %s, %s, %s, %s, %s, %s::vector)",
                 (s["title"], s["doc_no"], s["publish_date"], s["status"],
-                 s["source_url"], s["content_md"],
+                 s["domain"], s["source_url"], s["content_md"],
                  "[" + ",".join(str(x) for x in vec) + "]"))
             print(f"[OK] {s['doc_no']}")
         print("RESULT: ALL SEEDED")

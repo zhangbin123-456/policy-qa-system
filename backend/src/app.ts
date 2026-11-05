@@ -66,11 +66,11 @@ function buildGatewayFromEnv(): LlmGateway {
 }
 
 function httpRetrieve(ragUrl: string) {
-  return async (question: string): Promise<RetrieverResult[]> => {
+  return async (question: string, domain: string): Promise<RetrieverResult[]> => {
     const res = await fetch(`${ragUrl}/retrieve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, top_k: 5 }),
+      body: JSON.stringify({ question, top_k: 5, domain }),
       signal: AbortSignal.timeout(8000), // 韧性：检索服务 8s 超时（审查类别①）
     });
     if (!res.ok) {

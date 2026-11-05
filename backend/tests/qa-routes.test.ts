@@ -79,14 +79,17 @@ describe("POST /qa SSE 接口", () => {
     expect((events[1] as { message: string }).message).toBe("请输入政策问题");
   });
 
-  test("断连后流终止：生成器被中断，不再产出事件", async () => {
+  test("断连后流终止：abort 信号传播到生成器，上游请求被取消", async () => {
     let interrupted = false;
     const service = makeService({
-      generate: async function* () {
+      generate: async function* (userContent, signal) {
         try {
           yield "第一块";
-          // 模拟长流：持续产出，直到中断
-          for (;;) yield "x";
+          // 模拟长流：每块产出点检查 abort（与真实 gateway fetch abort 语义一致）
+          for (;;) {
+            if (signal?.aborted) throw new Error("aborted");
+            yield "x";
+          }
         } finally {
           interrupted = true;
         }
@@ -98,7 +101,7 @@ describe("POST /qa SSE 接口", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: "租房提取" }),
     });
-    // 读一小段后断连（客户端 cancel → Hono stream.abort()）
+    // 读一小段后断连（客户端 cancel → Hono stream.abort() → signal 传播）
     const reader = res.body!.getReader();
     await reader.read(); // 读到首个 SSE 事件
     await reader.cancel();

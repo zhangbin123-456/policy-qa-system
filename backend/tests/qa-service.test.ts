@@ -360,3 +360,60 @@ describe("qa-service 追问边界", () => {
     expect(ctxLog[1]).not.toContain("租房提取公积金需要什么材料");
   });
 });
+
+// ---- T011 跨域分支与无结果（US3，FR-002/008） ----
+
+describe("qa-service 跨域与无结果", () => {
+  test("跨域问题：分别回答并各自带 citations（不混用文件）", async () => {
+    const retrieveCalls: string[] = [];
+    const deps = makeDeps({
+      classify: () => ({ domain: "跨域", domains: ["公积金", "医保"], is_followup: false }),
+      retrieve: async (q, domain) => {
+        retrieveCalls.push(domain);
+        return [hit({ doc_no: `${domain}-文件号` })];
+      },
+      generate: async function* () {
+        yield `答案 [1]。`;
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "提取公积金和医保报销可以同时办吗");
+
+    expect(retrieveCalls).toEqual(["公积金", "医保"]);
+    const types = events.map((e) => e.type);
+    expect(types).toEqual([
+      "start",
+      "delta", "citations", // 公积金段
+      "delta", "citations", // 医保段
+      "done",
+    ]);
+    const refs1 = (events[2] as { refs: { policy_doc_no: string }[] }).refs;
+    const refs2 = (events[4] as { refs: { policy_doc_no: string }[] }).refs;
+    expect(refs1.every((r) => r.policy_doc_no === "公积金-文件号")).toBe(true);
+    expect(refs2.every((r) => r.policy_doc_no === "医保-文件号")).toBe(true);
+  });
+
+  test("单域检索传 domain 参数（域过滤基础，US3 AC 第 19 题）", async () => {
+    const retrieveCalls: string[] = [];
+    const deps = makeDeps({
+      retrieve: async (q, domain) => {
+        retrieveCalls.push(domain);
+        return [hit()];
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "提取公积金影响贷款额度吗");
+    expect(retrieveCalls).toEqual(["公积金"]);
+  });
+
+  test("检索无结果：明示未收录 + 官方渠道引导（FR-008）", async () => {
+    const deps = makeDeps({ retrieve: async () => [] });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const types = events.map((e) => e.type);
+    expect(types).toEqual(["start", "delta", "done"]);
+    expect((events[1] as { text: string }).text).toContain("未收录该问题相关文件");
+    expect((events[1] as { text: string }).text).toContain("官方渠道");
+    expect(events.find((e) => e.type === "citations")).toBeUndefined();
+  });
+});

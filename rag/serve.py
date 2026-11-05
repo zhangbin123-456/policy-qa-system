@@ -62,12 +62,25 @@ def retrieve_hits(
     rerank_fn: Callable | None = None,
     include_historical: bool = False,
     include_unconfirmed: bool = False,
+    domain: str | None = None,
 ) -> list[dict]:
-    """检索组装：返回 002 契约 citations refs 数据源形状。"""
+    """检索组装：返回 002 契约 citations refs 数据源形状。
+
+    domain（FR-002 域过滤）：仅召回该域文件；跨域问题由调用方按域分别调用。
+    """
     vec = embed_fn(question)
     hits = filtered_search(conn, vec, top_k=CANDIDATE_K,
                            include_historical=include_historical,
                            include_unconfirmed=include_unconfirmed)
+    if domain:
+        ids = [h["id"] for h in hits]
+        if ids:
+            rows = conn.execute(
+                "SELECT id, domain FROM policies WHERE id = ANY(%s)",
+                (ids,),
+            ).fetchall()
+            dmap = {r[0]: r[1] for r in rows}
+            hits = [h for h in hits if dmap.get(h["id"]) == domain]
     top = hybrid_rerank(question, hits, top_k=top_k, rerank_fn=rerank_fn)
     out = []
     for h in top:
@@ -160,6 +173,7 @@ class RetrieveRequest(BaseModel):
     top_k: int = 5
     include_historical: bool = False
     include_unconfirmed: bool = False
+    domain: str | None = None
 
 
 def create_app(conn=None, embed_fn: Callable | None = None,
@@ -176,7 +190,8 @@ def create_app(conn=None, embed_fn: Callable | None = None,
             port=int(os.environ.get("POSTGRES_HOST_PORT", "55432")),
             user=os.environ.get("POSTGRES_USER", "postgres"),
             password=os.environ.get("POSTGRES_PASSWORD", "policy_dev_pw"),
-            dbname=os.environ.get("POSTGRES_DB", "postgres"))
+            dbname=os.environ.get("POSTGRES_DB", "postgres"),
+            autocommit=True)  # 检索只读连接：防 idle-in-transaction 悬空事务
     app = FastAPI(title="rag-retrieve")
     _embed = embed_fn or embed_http
     _rerank = rerank_fn or rerank_http
@@ -186,7 +201,8 @@ def create_app(conn=None, embed_fn: Callable | None = None,
         return {"hits": retrieve_hits(
             req.question, conn, _embed, top_k=req.top_k, rerank_fn=_rerank,
             include_historical=req.include_historical,
-            include_unconfirmed=req.include_unconfirmed)}
+            include_unconfirmed=req.include_unconfirmed,
+            domain=req.domain)}
 
     @app.get("/health")
     def health() -> dict:

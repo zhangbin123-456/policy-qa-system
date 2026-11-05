@@ -71,14 +71,17 @@ export class LlmGateway {
    * 切换语义：首字节前失败 → 自动切下一通道；已 yield 增量后失败 → 直接抛
    * （避免前端已收到部分 delta 后重发另一通道的完整答案）。
    */
-  async *generateStream(userContent: string): AsyncGenerator<string> {
+  async *generateStream(
+    userContent: string,
+    externalSignal?: AbortSignal,
+  ): AsyncGenerator<string> {
     if (this.providers.length === 0) {
       throw new LlmGatewayError("未配置生成通道（LLM_PRIMARY 等缺失）");
     }
     let lastError: unknown = null;
     for (const p of this.providers) {
       try {
-        const it = this.callStream(p, userContent);
+        const it = this.callStream(p, userContent, externalSignal);
         const first = await it.next();
         if (first.done) return;
         yield first.value;
@@ -96,9 +99,12 @@ export class LlmGateway {
   private async *callStream(
     p: ProviderConfig,
     userContent: string,
+    externalSignal?: AbortSignal,
   ): AsyncGenerator<string> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    const onExternalAbort = () => ctrl.abort(); // 客户端断连 → 取消上游请求
+    externalSignal?.addEventListener("abort", onExternalAbort);
     try {
       const res = await this.fetchFn(`${p.baseUrl}/chat/completions`, {
         method: "POST",
@@ -151,6 +157,7 @@ export class LlmGateway {
       }
     } finally {
       clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
     }
   }
 
