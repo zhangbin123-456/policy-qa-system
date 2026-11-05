@@ -218,4 +218,24 @@ describe("ChatStream 事件渲染与打字机", () => {
     );
     expect(wrapper.find('[data-testid="qa-send"]').attributes("disabled")).toBeUndefined();
   });
+
+  test("initialQuestion prop（契约 §1a ?q=）：挂载后自动填入并提交", async () => {
+    const fetchMock = vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(ChatStream, {
+      props: { initialQuestion: "租房提取公积金需要什么材料" },
+    });
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(String(init.body));
+    expect(body.question).toBe("租房提取公积金需要什么材料");
+    expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
+  });
 });

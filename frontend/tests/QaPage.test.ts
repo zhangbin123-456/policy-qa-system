@@ -1,0 +1,92 @@
+import { describe, test, expect, vi, afterEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import QaPage from "../src/pages/QaPage.vue";
+
+// T016 验证（FR-002/007/009 呈现）：对话流 + 状态块 + 引用侧栏占位（侧栏归 003）
+// 页面布局参考 stitch-export/_3（主区 + 右侧 rail）
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error("waitFor 超时");
+    await sleep(10);
+  }
+}
+
+function sse(events: Record<string, unknown>[]): Response {
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    start(c) {
+      for (const e of events) c.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
+      c.close();
+    },
+  });
+  return new Response(stream, { status: 200 });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("QaPage 问答页", () => {
+  test("页面结构：标题 + 对话流（ChatStream）+ 引用侧栏占位", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([])));
+    const wrapper = mount(QaPage);
+    expect(wrapper.text()).toContain("郑州政策问答");
+    expect(wrapper.findComponent({ name: "ChatStream" }).exists()).toBe(true);
+    const rail = wrapper.find('[data-testid="qa-citation-rail"]');
+    expect(rail.exists()).toBe(true);
+    expect(rail.text()).toContain("引用侧栏");
+  });
+
+  test("?q= 入口参数：自动填入并提交（契约 §1a）", async () => {
+    const fetchMock = vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    // 模拟 URL ?q= 参数
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96%E5%85%AC%E7%A7%AF%E9%87%91" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(String(init.body)).question).toBe("租房提取公积金");
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("无 ?q= 参数：不自动提交", async () => {
+    const fetchMock = vi.fn(async () => sse([]));
+    vi.stubGlobal("fetch", fetchMock);
+    mount(QaPage);
+    await flushPromises();
+    await sleep(30);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("状态块随事件出现：disclaimer 提示块渲染", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答案" },
+        { type: "disclaimer", text: "以下回答仅供参考，建议以官方最新文件为准" },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("以下回答仅供参考"));
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+});

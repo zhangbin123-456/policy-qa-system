@@ -11,7 +11,10 @@
  * 流结束后剩余字符继续走打字机（不做一次性 flush）。
  * 事件消费：契约 §2 全事件序列（start/delta/citations/disclaimer/done/degrade/error）。
  */
-import { ref, onBeforeUnmount } from "vue";
+import { ref, onBeforeUnmount, onMounted } from "vue";
+
+/** 契约 §1a：?q= 入口参数——挂载后自动填入并提交（等价手输提交） */
+const props = defineProps<{ initialQuestion?: string }>();
 
 interface CitationRef {
   n: number;
@@ -92,6 +95,15 @@ function pushDelta(text: string): void {
 
 onBeforeUnmount(() => {
   if (timer !== null) clearTimeout(timer);
+});
+
+onMounted(() => {
+  // 契约 §1a：?q= 有值时自动填入并提交；无值正常进入页面不自动提交
+  const q = (props.initialQuestion ?? "").trim();
+  if (q) {
+    input.value = q;
+    void send();
+  }
 });
 
 // ---- 事件处理（契约 §2） ----
