@@ -6,6 +6,7 @@ excerpt 条款片段提取 → 002 契约 citations refs 数据源。
 
 FastAPI 路由为薄封装；生产组装（embed_http / rerank_http）在服务启动时注入。
 """
+import functools
 import json
 import os
 import urllib.error
@@ -137,12 +138,35 @@ def embed_http(question: str) -> list:
                      "Authorization": f"Bearer {api_key}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read())
             return data["data"][0]["embedding"]
         except (urllib.error.URLError, KeyError, IndexError):
             continue  # 切备
     raise RuntimeError("embedding 全部通道失败")
+
+
+# ---- 外部调用缓存（T017 性能：同题多问命中缓存，绕开 embedding 免费档限频） ----
+
+@functools.lru_cache(maxsize=256)
+def embed_cached(question: str) -> tuple:
+    """问题 → 向量缓存（确定性输出，同题必命中）。"""
+    return tuple(embed_http(question))
+
+
+@functools.lru_cache(maxsize=256)
+def _rerank_cached(question: str, titles: tuple) -> tuple:
+    """(问题, 标题序列) → 重排后标题序列缓存（同题同候选必命中）。"""
+    docs = [{"title": t} for t in titles]
+    return tuple(d["title"] for d in rerank_http(question, docs))
+
+
+def rerank_cached(question: str, docs: list[dict]) -> list[dict]:
+    """带缓存的重排：按标题序列命中；结果映射回原 docs 顺序。"""
+    titles = tuple(d["title"] for d in docs)
+    ordered = _rerank_cached(question, titles)
+    by_title = {d["title"]: d for d in docs}
+    return [by_title[t] for t in ordered if t in by_title]
 
 
 def rerank_http(question: str, docs: list[dict]) -> list[dict]:
@@ -169,7 +193,7 @@ def rerank_http(question: str, docs: list[dict]) -> list[dict]:
                      "Authorization": f"Bearer {api_key}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read())
             order = [r["index"] for r in
                      sorted(data["results"], key=lambda r: -r["relevance_score"])]
@@ -204,8 +228,8 @@ def create_app(conn=None, embed_fn: Callable | None = None,
             dbname=os.environ.get("POSTGRES_DB", "postgres"),
             autocommit=True)  # 检索只读连接：防 idle-in-transaction 悬空事务
     app = FastAPI(title="rag-retrieve")
-    _embed = embed_fn or embed_http
-    _rerank = rerank_fn or rerank_http
+    _embed = embed_fn or (lambda q: list(embed_cached(q)))
+    _rerank = rerank_fn or rerank_cached
 
     @app.post("/retrieve")
     def retrieve(req: RetrieveRequest) -> dict:
