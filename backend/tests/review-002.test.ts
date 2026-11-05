@@ -90,6 +90,7 @@ describe("app 装配层（审查修复回归）", () => {
     expect(parseThreshold("abc")).toBe(0.5);
     expect(parseThreshold(undefined)).toBe(0.5);
     expect(parseThreshold("")).toBe(0.5);
+    expect(parseThreshold("0")).toBe(0); // "0"=合法禁用值（审查 N-5 补断言）
   });
 
   test("M-2：JSON 字面 null body 走空输入校验（不裸抛）", async () => {

@@ -77,7 +77,14 @@ function httpRetrieve(ragUrl: string) {
     const res = await fetch(`${ragUrl}/retrieve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, top_k: 5, domain }),
+      // include_unconfirmed：召回未确认文件并附 needs_disclaimer（宪法 II：
+      // 被召回时 MUST 提示以官方最新文件为准；qa-service 已消费该标注）
+      body: JSON.stringify({
+        question,
+        top_k: 5,
+        domain,
+        include_unconfirmed: true,
+      }),
       signal: AbortSignal.timeout(8000), // 韧性：检索服务 8s 超时（审查类别①）
     });
     if (!res.ok) {

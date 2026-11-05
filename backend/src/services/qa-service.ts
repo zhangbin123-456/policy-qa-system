@@ -127,7 +127,8 @@ export const DISCLAIMER_UNCONFIRMED =
 
 /**
  * 生成网关稳定 system 前缀（缓存命中红利，plan.md R6）：
- * 逐字节一致，任何修改都会使 DeepSeek 上下文缓存失效——改动前评估。
+ * 逐字节一致——2026-11-05 增第 5 条（R2 层级指令，审查 I-4）时已评估
+ * 缓存失效成本（主通道 qwen-plus，dashscope 侧缓存同样受益于前缀稳定）。
  */
 export const QA_SYSTEM_PROMPT =
   "你是郑州政策问答助手。回答必须：1. 结论先行、分点陈述；" +
