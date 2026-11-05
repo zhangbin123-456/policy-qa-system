@@ -49,6 +49,9 @@ export class LlmGateway {
   }
 
   async generate(userContent: string): Promise<GenerateResult> {
+    if (this.providers.length === 0) {
+      throw new LlmGatewayError("未配置生成通道（LLM_PRIMARY 等缺失）");
+    }
     let lastError: unknown = null;
     for (const p of this.providers) {
       try {
@@ -69,6 +72,9 @@ export class LlmGateway {
    * （避免前端已收到部分 delta 后重发另一通道的完整答案）。
    */
   async *generateStream(userContent: string): AsyncGenerator<string> {
+    if (this.providers.length === 0) {
+      throw new LlmGatewayError("未配置生成通道（LLM_PRIMARY 等缺失）");
+    }
     let lastError: unknown = null;
     for (const p of this.providers) {
       try {

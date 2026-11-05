@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from typing import Callable
 
+import psycopg
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -20,6 +21,37 @@ from rag.retrieve.filtered_search import filtered_search
 from rag.retrieve.hybrid_rerank import hybrid_rerank
 
 CANDIDATE_K = 30  # filtered_search 候选数（rerank 前，001 契约 §2 top_k 默认值）
+
+
+def load_env_file(path: str) -> None:
+    """最小 .env 加载（等价 bun --env-file）：KEY=VALUE 逐行解析，
+    忽略空行与 # 注释（含行内 " #" 注释）；后加载覆盖先加载
+    （.env.local 覆盖 .env 模板）；文件不存在则静默跳过。
+    密钥只进 os.environ，不打印不落盘。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.split(" #", 1)[0].strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+                    value = value[1:-1]  # 引号包裹（bash source 同语义）
+                if key:
+                    os.environ[key] = value
+    except FileNotFoundError:
+        pass
+
+
+def _default_env_files() -> list[str]:
+    """env 加载顺序：.env 模板（路由配置）→ .env.local（真值密钥，覆盖）。"""
+    root = os.path.join(os.path.dirname(__file__), "..")
+    return [
+        os.environ.get("RAG_ENV_FILE", os.path.join(root, ".env")),
+        os.environ.get("RAG_ENV_LOCAL_FILE", os.path.join(root, ".env.local")),
+    ]
 
 
 def retrieve_hits(
@@ -130,9 +162,21 @@ class RetrieveRequest(BaseModel):
     include_unconfirmed: bool = False
 
 
-def create_app(conn, embed_fn: Callable | None = None,
+def create_app(conn=None, embed_fn: Callable | None = None,
                rerank_fn: Callable | None = None) -> FastAPI:
-    """FastAPI 应用工厂；依赖注入便于集成测试与生产组装。"""
+    """FastAPI 应用工厂；依赖注入便于集成测试与生产组装。
+
+    conn=None 时按环境变量自建 PG 连接（uvicorn --factory 启动用）。
+    """
+    for env_file in _default_env_files():
+        load_env_file(env_file)
+    if conn is None:
+        conn = psycopg.connect(
+            host=os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+            port=int(os.environ.get("POSTGRES_HOST_PORT", "55432")),
+            user=os.environ.get("POSTGRES_USER", "postgres"),
+            password=os.environ.get("POSTGRES_PASSWORD", "policy_dev_pw"),
+            dbname=os.environ.get("POSTGRES_DB", "postgres"))
     app = FastAPI(title="rag-retrieve")
     _embed = embed_fn or embed_http
     _rerank = rerank_fn or rerank_http

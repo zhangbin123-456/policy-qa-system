@@ -68,6 +68,16 @@ export const DISCLAIMER_PREFIX = "以下回答仅供参考，建议以官方最�
 export const DISCLAIMER_UNCONFIRMED =
   "该文件时效状态未确认，以官方最新文件为准";
 
+/**
+ * 生成网关稳定 system 前缀（缓存命中红利，plan.md R6）：
+ * 逐字节一致，任何修改都会使 DeepSeek 上下文缓存失效——改动前评估。
+ */
+export const QA_SYSTEM_PROMPT =
+  "你是郑州政策问答助手。回答必须：1. 结论先行、分点陈述；" +
+  "2. 每条关键断言带引用标记 [n]（n 为参考文件编号）；" +
+  "3. 金额/比例/额度数据必须来自原文并带引用，不得推算；" +
+  "4. 信息不足时明示不确定并引导官方渠道。";
+
 const DEFAULT_THRESHOLD = 0.5;
 const MAX_QUESTION_CHARS = 200;
 
