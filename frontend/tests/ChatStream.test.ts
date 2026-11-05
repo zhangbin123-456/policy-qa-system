@@ -1,0 +1,270 @@
+import { describe, test, expect, vi, afterEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import ChatStream from "../src/components/ChatStream.vue";
+
+// T015 验证（FR-001 呈现）：三层容器 + 打字机渲染（防半字乱码）+
+// 输入框 200 字符限制 + 各事件渲染（DESIGN.md §StreamingQAStream）
+// 用真 timers + 短等待（happy-dom 流读取在 fake timers 下不可靠）
+
+function sse(events: Record<string, unknown>[]): Response {
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    start(c) {
+      for (const e of events) {
+        c.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
+      }
+      c.close();
+    },
+  });
+  return new Response(stream, { status: 200 });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** poll-retry 等待条件成立（有界轮询，禁固定长 sleep） */
+async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error("waitFor 超时");
+    }
+    await sleep(10);
+  }
+}
+
+function mountWith(events: Record<string, unknown>[]) {
+  vi.stubGlobal("fetch", vi.fn(async () => sse(events)));
+  return mount(ChatStream);
+}
+
+async function ask(wrapper: ReturnType<typeof mount>, question: string) {
+  const input = wrapper.find('[data-testid="qa-input"]');
+  await input.setValue(question);
+  await wrapper.find('[data-testid="qa-send"]').trigger("click");
+  await flushPromises();
+  await sleep(20); // 流读取 + 事件处理（真实事件循环）
+  await flushPromises();
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
+  test("渲染结论先行块（蓝色左边线）+ 分点合成区 + 免责声明层", () => {
+    const wrapper = mountWith([]);
+    const conclusion = wrapper.find('[data-testid="qa-conclusion"]');
+    expect(conclusion.exists()).toBe(true);
+    expect(conclusion.classes()).toContain("border-l-4");
+    expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(true);
+    const disclaimer = wrapper.find('[data-testid="qa-disclaimer"]');
+    expect(disclaimer.exists()).toBe(true);
+    expect(disclaimer.text()).toContain(
+      "本回答基于郑州市现行公开规范性文件生成",
+    );
+  });
+
+  test("输入框 200 字符限制 + 占位示例问法", () => {
+    const wrapper = mountWith([]);
+    const input = wrapper.find('[data-testid="qa-input"]');
+    expect(input.attributes("maxlength")).toBe("200");
+    expect(input.attributes("placeholder")).toContain("例");
+  });
+});
+
+describe("ChatStream 事件渲染与打字机", () => {
+  test("发送后 fetch POST /qa，用户消息显示", async () => {
+    const fetchMock = vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s1" },
+        { type: "delta", text: "可提取" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "租房提取公积金需要什么材料");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("/qa");
+    expect(init.method).toBe("POST");
+    expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
+  });
+
+  test("delta 流式打字机：逐字符显示（非一次性整块）", async () => {
+    const LONG = "结论先行一二三四五六七八九十"; // 20 字，打字机时长 ~300ms
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: LONG },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    // 打字机中段：只显示开头部分
+    await waitFor(() => wrapper.find('[data-testid="qa-conclusion"]').text().length > 0);
+    const text1 = wrapper.find('[data-testid="qa-conclusion"]').text();
+    expect(text1).toContain("结");
+    expect(text1).not.toContain(LONG); // 尚未一次性显示全文
+    // 打字机跑完：全文显示
+    await waitFor(() =>
+      wrapper.find('[data-testid="qa-conclusion"]').text().includes(LONG),
+    );
+  });
+
+  test("多字节字符按码点渲染，半字乱码不出现", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "𠮷野家" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-conclusion"]').text().length > 0);
+    const text = wrapper.find('[data-testid="qa-conclusion"]').text();
+    expect(text).not.toContain("�"); // 任何时刻不出现半字乱码
+    await waitFor(() =>
+      wrapper.find('[data-testid="qa-conclusion"]').text().includes("𠮷野家"),
+    );
+  });
+
+  test("citations 事件 → 引用清单渲染（n/文号/条款/时效）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论 [1]" },
+      {
+        type: "citations",
+        refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }],
+      },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-breakdown"]').text().includes("郑政〔2025〕14号"));
+    const breakdown = wrapper.find('[data-testid="qa-breakdown"]').text();
+    expect(breakdown).toContain("郑政〔2025〕14号");
+    expect(breakdown).toContain("第五条");
+    expect(breakdown).toContain("现行有效");
+  });
+
+  test("disclaimer 事件 → 免责层显示提示文案", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案" },
+      { type: "disclaimer", text: "该文件时效状态未确认，以官方最新文件为准" },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() =>
+      wrapper.find('[data-testid="qa-disclaimer"]').text().includes("该文件时效状态未确认"),
+    );
+    expect(wrapper.find('[data-testid="qa-disclaimer"]').text()).toContain(
+      "该文件时效状态未确认",
+    );
+  });
+
+  test("degrade 事件 → 降级卡片（固定文案 + 卡片列表）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      {
+        type: "degrade",
+        message: "服务暂时不可用，以下为检索到的相关政策文件（供参考）",
+        cards: [{ doc_no: "郑政〔2025〕14号", title: "提取办法", status: "现行有效", publish_date: "2025-01-01", repeal_date: null, validity_note: null, supersedes: null, source_url: "https://x" }],
+      },
+    ]);
+    await ask(wrapper, "问题");
+    const card = wrapper.find('[data-testid="qa-degrade"]');
+    expect(card.exists()).toBe(true);
+    expect(card.text()).toContain("服务暂时不可用");
+    expect(card.text()).toContain("郑政〔2025〕14号");
+    // 降级流无生成文字
+    expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toBe("");
+  });
+
+  test("域外拒答：拒答文案渲染为结论区文本", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "本产品仅覆盖郑州公积金 / 医保 / 落户政策" },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "深圳买房限购政策是什么");
+    await waitFor(() => wrapper.text().includes("本产品仅覆盖郑州公积金"));
+    expect(wrapper.text()).toContain("本产品仅覆盖郑州公积金");
+  });
+
+  test("流式中发送按钮禁用；完成后恢复", async () => {
+    let resolveStream: (v: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Promise<Response>((r) => { resolveStream = r; })),
+    );
+    const wrapper = mount(ChatStream);
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("问题");
+    await wrapper.find('[data-testid="qa-send"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="qa-send"]').attributes("disabled")).toBeDefined();
+    resolveStream(
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    );
+    await flushPromises();
+    await sleep(40);
+    await waitFor(() =>
+      wrapper.find('[data-testid="qa-send"]').attributes("disabled") === undefined,
+    );
+    expect(wrapper.find('[data-testid="qa-send"]').attributes("disabled")).toBeUndefined();
+  });
+
+  test("initialQuestion prop（契约 §1a ?q=）：挂载后自动填入并提交", async () => {
+    const fetchMock = vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(ChatStream, {
+      props: { initialQuestion: "租房提取公积金需要什么材料" },
+    });
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(String(init.body));
+    expect(body.question).toBe("租房提取公积金需要什么材料");
+    expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
+  });
+
+  test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {
+    // 第一条答案长（打字机慢），流结束后立即问第二条
+    const LONG = "第一条答案很长很长很长很长很长很长";
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: LONG },
+            { type: "citations", refs: [] },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "第二条" },
+            { type: "citations", refs: [] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    // 打字机还没排空（LONG 约 20 字）就发第二条
+    await ask(wrapper, "问题二");
+    // 第一条答案应完整保留（send 前 syncLastText）
+    await waitFor(() => wrapper.text().includes("第二条"));
+    expect(wrapper.text()).toContain("第一条答案很长");
+  });
+});
