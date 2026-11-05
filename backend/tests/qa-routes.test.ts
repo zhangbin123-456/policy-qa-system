@@ -24,7 +24,7 @@ function makeService(deps: Partial<QaDeps> = {}): QaService {
     retrieve: async () => [hit()],
     generate: async function* () {
       yield "结论";
-      yield "内容";
+      yield "内容 [1]";
     },
     ...deps,
   });

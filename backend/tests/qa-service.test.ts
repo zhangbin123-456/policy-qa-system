@@ -31,7 +31,7 @@ function makeDeps(over: Partial<QaDeps> = {}): QaDeps {
     retrieve: async () => [hit()],
     generate: async function* () {
       yield "结论：";
-      yield "可以提取。";
+      yield "可以提取 [1]。";
     },
     threshold: 0.5,
     ...over,
@@ -53,7 +53,7 @@ describe("qa-service 单轮主链路", () => {
     expect(events.map((e) => e.type)).toEqual(["start", "delta", "delta", "citations", "done"]);
     expect(events[0].session_id).toBe("sid-1");
     expect(events[1].text).toBe("结论：");
-    expect(events[2].text).toBe("可以提取。");
+    expect(events[2].text).toBe("可以提取 [1]。");
     expect(events[3].refs).toEqual([
       expect.objectContaining({ n: 1, policy_doc_no: "郑政〔2025〕14号", clause: "第五条" }),
     ]);
@@ -148,5 +148,43 @@ describe("qa-service 单轮主链路", () => {
     expect(captured).toContain("郑政〔2025〕14号");
     expect(captured).toContain("第五条");
     expect(captured).toContain("租房提取公积金的，应当提供");
+  });
+
+  test("生成输出无引用标记：发 disclaimer 异常标注（T008）", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        yield "答案没有引用标记。";
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const dis = events.filter((e) => e.type === "disclaimer");
+    expect(dis.length).toBe(1);
+    expect(dis[0].text).toContain("引用标记");
+  });
+
+  test("生成输出序号断裂 [1][3]：发 disclaimer 异常标注（T008）", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        yield "依据 [1] 与 [3]。";
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const dis = events.filter((e) => e.type === "disclaimer");
+    expect(dis.length).toBe(1);
+    expect(dis[0].text).toContain("序号不连续");
+  });
+
+  test("正常 [1] 标记：无引用异常 disclaimer", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        yield "结论：可以提取 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const dis = events.filter((e) => e.type === "disclaimer");
+    expect(dis).toHaveLength(0);
   });
 });

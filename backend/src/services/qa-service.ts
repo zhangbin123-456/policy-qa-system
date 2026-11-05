@@ -9,6 +9,10 @@
  * 在后续 task 增量接入。
  */
 import { classify } from "./query-classifier";
+import {
+  checkCitations,
+  CITATION_GUARD_MESSAGES,
+} from "./citation-guard";
 
 /** 检索条目（rag 检索服务返回：001 过滤结果 + 条款片段） */
 export interface RetrieverResult {
@@ -140,11 +144,14 @@ export class QaService {
       return;
     }
 
-    // 5) 流式生成（FR-001/011）
+    // 5) 流式生成（FR-001/011）+ 引用标记校验（T008：全文收集后标注）
     const gen = this.deps.generate(buildUserContent(q, hits));
+    let fullText = "";
     for await (const chunk of gen) {
+      fullText += chunk;
       yield { type: "delta", text: chunk };
     }
+    const guard = checkCitations(fullText);
 
     // 6) 事件组装（契约 §2：start → delta* → citations → (disclaimer?) → done）
     yield {
@@ -158,6 +165,12 @@ export class QaService {
         source_url: h.source_url,
       })),
     };
+    if (!guard.ok) {
+      yield {
+        type: "disclaimer",
+        text: CITATION_GUARD_MESSAGES[guard.reason ?? "no_citations"],
+      };
+    }
     if (hits.some((h) => h.needs_disclaimer)) {
       yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
     }
