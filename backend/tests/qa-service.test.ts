@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { QaService, type QaDeps, type RetrieverResult } from "../src/services/qa-service";
-import type { Turn } from "../src/services/session-store";
+import { SessionStore } from "../src/services/session-store";
 
 // T006 验证（FR-001/003/005/006/007）：
 // 单轮事件序列 start→delta*→citations→done；超长输入固定错误文案
+// T009 验证（FR-004）：追问链并入 ≤3 轮/2000 字历史（原文拼接）
 
 const SYSTEM = "稳定前缀";
 
@@ -33,6 +34,7 @@ function makeDeps(over: Partial<QaDeps> = {}): QaDeps {
       yield "结论：";
       yield "可以提取 [1]。";
     },
+    sessionStore: new SessionStore(),
     threshold: 0.5,
     ...over,
   };
@@ -186,5 +188,107 @@ describe("qa-service 单轮主链路", () => {
     const events = await collect(svc, "租房提取");
     const dis = events.filter((e) => e.type === "disclaimer");
     expect(dis).toHaveLength(0);
+  });
+});
+
+// ---- T009 追问链（FR-004，AC-F1-04） ----
+
+describe("qa-service 追问链", () => {
+  test("追问时 classify 收到 hasHistory=true", async () => {
+    const classified: boolean[] = [];
+    const store = new SessionStore();
+    const deps = makeDeps({
+      sessionStore: store,
+      classify: (q, opts) => {
+        classified.push(opts.hasHistory);
+        return { domain: "公积金", domains: ["公积金"], is_followup: false };
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s1"); // 第一问：无历史
+    await collect(svc, "那离职后呢？", "s1"); // 第二问：有历史
+    expect(classified).toEqual([false, true]);
+  });
+
+  test("追问时检索查询用当前问题（历史只进生成上下文，spec 业务流程 §3）", async () => {
+    const queries: string[] = [];
+    const store = new SessionStore();
+    const deps = makeDeps({
+      sessionStore: store,
+      classify: (q, opts) => ({
+        domain: "公积金",
+        domains: ["公积金"],
+        is_followup: opts.hasHistory && q.includes("那"),
+      }),
+      retrieve: async (q) => {
+        queries.push(q);
+        return [hit()];
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s2");
+    await collect(svc, "那离职后呢？", "s2");
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toBe("租房提取公积金需要什么材料");
+    expect(queries[1]).toBe("那离职后呢？"); // 不并历史（AC-F1-04 回归）
+  });
+
+  test("生成上下文含历史原文（原文拼接不做改写）", async () => {
+    let captured = "";
+    const store = new SessionStore();
+    const deps = makeDeps({
+      sessionStore: store,
+      classify: (q, opts) => ({
+        domain: "公积金",
+        domains: ["公积金"],
+        is_followup: opts.hasHistory && q.includes("那"),
+      }),
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "离职后可以提取 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s3");
+    await collect(svc, "那离职后呢？", "s3");
+    expect(captured).toContain("租房提取公积金需要什么材料");
+    expect(captured).toContain("那离职后呢？");
+  });
+
+  test("无特征词新问题（有历史）→ 不带历史", async () => {
+    const queries: string[] = [];
+    const store = new SessionStore();
+    const deps = makeDeps({
+      sessionStore: store,
+      classify: (q, opts) => ({
+        domain: "公积金",
+        domains: ["公积金"],
+        is_followup: opts.hasHistory && q.includes("那"),
+      }),
+      retrieve: async (q) => {
+        queries.push(q);
+        return [hit()];
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s4");
+    await collect(svc, "公积金贷款额度是多少", "s4"); // 全新问题
+    expect(queries[1]).toBe("公积金贷款额度是多少"); // 不并历史
+  });
+
+  test("每轮问答写入会话（一问一答算一轮）", async () => {
+    const store = new SessionStore();
+    const deps = makeDeps({
+      sessionStore: store,
+      generate: async function* () {
+        yield "答案 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s5");
+    const h = store.history("s5");
+    expect(h).toHaveLength(1);
+    expect(h[0].question).toBe("租房提取公积金需要什么材料");
+    expect(h[0].answer).toContain("答案 [1]");
   });
 });

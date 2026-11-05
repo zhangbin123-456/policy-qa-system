@@ -13,6 +13,7 @@ import {
   checkCitations,
   CITATION_GUARD_MESSAGES,
 } from "./citation-guard";
+import type { SessionStore } from "./session-store";
 
 /** 检索条目（rag 检索服务返回：001 过滤结果 + 条款片段） */
 export interface RetrieverResult {
@@ -50,6 +51,8 @@ export interface QaDeps {
   retrieve: (question: string) => Promise<RetrieverResult[]>;
   /** 流式生成（生产 = LlmGateway.generateStream；测试注入 fake） */
   generate: (userContent: string) => AsyncGenerator<string>;
+  /** 游客会话（FR-004 追问链窗口；生产 = SessionStore 单例） */
+  sessionStore: SessionStore;
   /** 相关性阈值（FR-007，初始 0.5 可配置） */
   threshold?: number;
 }
@@ -85,8 +88,13 @@ export const QA_SYSTEM_PROMPT =
 const DEFAULT_THRESHOLD = 0.5;
 const MAX_QUESTION_CHARS = 200;
 
-/** 生成上下文：问题 + 编号检索材料 + 指令（引用标记 + 表格数据 R7） */
-function buildUserContent(question: string, hits: RetrieverResult[]): string {
+/** 生成上下文：问题 + 编号检索材料 + 指令（引用标记 + 表格数据 R7）
+ * 追问时 historyText 前置（FR-004：原文拼接不做改写） */
+function buildUserContent(
+  question: string,
+  hits: RetrieverResult[],
+  historyText: string | null = null,
+): string {
   const refs = hits
     .map((h, i) => {
       const parts = [`[${i + 1}] ${h.doc_no}《${h.title}》`];
@@ -97,12 +105,20 @@ function buildUserContent(question: string, hits: RetrieverResult[]): string {
     })
     .join("\n");
   return [
+    ...(historyText ? [`【对话历史】\n${historyText}`] : []),
     `【问题】${question}`,
     "【参考政策文件】",
     refs,
     "【要求】结论先行、分点陈述；每条关键断言必须带引用标记 [n]（n 为文件编号）；" +
       "金额/比例/额度数据必须来自原文并带引用，不得推算。",
   ].join("\n");
+}
+
+/** 历史原文拼接（一问一答成对） */
+function historyText(turns: { question: string; answer: string }[]): string {
+  return turns
+    .map((t) => `用户：${t.question}\n助手：${t.answer}`)
+    .join("\n");
 }
 
 export class QaService {
@@ -124,15 +140,20 @@ export class QaService {
       return;
     }
 
-    // 2) 领域判定（FR-002）
-    const cls = this.deps.classify(q, { hasHistory: false });
+    // 2) 领域判定 + 追问判定（FR-002/004：特征词 && 会话有历史）
+    const turns = this.deps.sessionStore.history(sid);
+    const cls = this.deps.classify(q, { hasHistory: turns.length > 0 });
     if (cls.domain === "域外") {
       yield { type: "delta", text: REJECT_TEXT };
       yield { type: "done", latency_ms: Date.now() - started };
       return;
     }
+    const isFollowup = cls.is_followup && turns.length > 0;
+    const ctx = isFollowup ? historyText(turns) : null;
 
     // 3) 检索（FR-005 消费 001 + hybrid_rerank）
+    // 检索查询用当前问题（spec 业务流程 §3：历史并入"生成上下文"而非检索）；
+    // 历史混入检索会稀释当前意图（AC-F1-04：那离职后呢 应召回离职条款）。
     const hits = await this.deps.retrieve(q);
 
     // 4) 相关性阈值（FR-007，初始 0.5；T012 细化兜底引导）
@@ -145,13 +166,16 @@ export class QaService {
     }
 
     // 5) 流式生成（FR-001/011）+ 引用标记校验（T008：全文收集后标注）
-    const gen = this.deps.generate(buildUserContent(q, hits));
+    const gen = this.deps.generate(buildUserContent(q, hits, ctx));
     let fullText = "";
     for await (const chunk of gen) {
       fullText += chunk;
       yield { type: "delta", text: chunk };
     }
     const guard = checkCitations(fullText);
+
+    // 会话写入（FR-004：一问一答算一轮，窗口裁剪由 session-store 负责）
+    this.deps.sessionStore.append(sid, { question: q, answer: fullText });
 
     // 6) 事件组装（契约 §2：start → delta* → citations → (disclaimer?) → done）
     yield {

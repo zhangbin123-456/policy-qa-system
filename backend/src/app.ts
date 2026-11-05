@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import { policyValidityRoutes } from "./routes/policy-validity";
 import { qaRoutes } from "./routes/qa";
 import { classify } from "./services/query-classifier";
+import { SessionStore } from "./services/session-store";
 import {
   LlmGateway,
   type ProviderConfig,
@@ -93,7 +94,9 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
     classify,
     retrieve,
     generate: (userContent) => gateway.generateStream(userContent),
-    threshold: opts.qaThreshold,
+    sessionStore: new SessionStore(), // 内存态游客会话（FR-004，进程级单例）
+    // FR-007：初始 0.5，评测集标定后调整（T012）；QA_THRESHOLD env 便于 dev 验证
+    threshold: opts.qaThreshold ?? Number(process.env.QA_THRESHOLD ?? "0.5"),
   });
   app.route("/", qaRoutes(qa));
 

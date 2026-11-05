@@ -115,4 +115,10 @@ describe("query-classifier 追问判定（FR-004：特征词 + 会话有历史�
     const r = classify("租房提取公积金需要什么材料", { hasHistory: true });
     expect(r.is_followup).toBe(false);
   });
+
+  test("追问句领域判定：那离职后呢 → 公积金（AC-F1-04 回归）", () => {
+    const r = classify("那离职后呢？", { hasHistory: true });
+    expect(r.domain).toBe("公积金");
+    expect(r.is_followup).toBe(true);
+  });
 });

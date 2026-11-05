@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { qaRoutes } from "../src/routes/qa";
 import { QaService, type QaDeps, type RetrieverResult } from "../src/services/qa-service";
+import { SessionStore } from "../src/services/session-store";
 
 // T007 验证（FR-001/009，契约 §2）：SSE 完整事件序列；断连后流正确终止
 
@@ -26,6 +27,7 @@ function makeService(deps: Partial<QaDeps> = {}): QaService {
       yield "结论";
       yield "内容 [1]";
     },
+    sessionStore: new SessionStore(),
     ...deps,
   });
 }
