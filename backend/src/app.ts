@@ -93,7 +93,9 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
   const qa = new QaService({
     classify,
     retrieve,
-    generate: (userContent) => gateway.generateStream(userContent),
+    // 断连取消链必须透传到上游 LLM 请求（审查 I-1：曾在此丢弃 signal）
+    generate: (userContent, signal) =>
+      gateway.generateStream(userContent, signal),
     sessionStore: new SessionStore(), // 内存态游客会话（FR-004，进程级单例）
     // FR-007：初始 0.5，评测集标定后调整（T012）；QA_THRESHOLD env 便于 dev 验证
     threshold: opts.qaThreshold ?? Number(process.env.QA_THRESHOLD ?? "0.5"),

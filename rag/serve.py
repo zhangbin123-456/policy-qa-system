@@ -9,7 +9,6 @@ FastAPI 路由为薄封装；生产组装（embed_http / rerank_http）在服务
 import functools
 import json
 import os
-import urllib.error
 import urllib.request
 from typing import Callable
 
@@ -141,7 +140,9 @@ def embed_http(question: str) -> list:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read())
             return data["data"][0]["embedding"]
-        except (urllib.error.URLError, KeyError, IndexError):
+        except Exception:
+            # 审查 I-3：read 阶段超时抛 TimeoutError（OSError 非 URLError）、
+            # JSON 解析抛 ValueError——均须捕获切备，不得裸抛 500
             continue  # 切备
     raise RuntimeError("embedding 全部通道失败")
 
@@ -198,7 +199,8 @@ def rerank_http(question: str, docs: list[dict]) -> list[dict]:
             order = [r["index"] for r in
                      sorted(data["results"], key=lambda r: -r["relevance_score"])]
             return [docs[i] for i in order]
-        except (urllib.error.URLError, KeyError, IndexError):
+        except Exception:
+            # 审查 I-3：读超时/JSON 错误均须降级回 RRF 原序，不得裸抛 500
             continue  # 切备
     return docs  # 重排服务不可用：降级回 RRF 原序（不阻塞问答）
 

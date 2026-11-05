@@ -243,7 +243,17 @@ export class QaService {
     signal?: AbortSignal,
   ): AsyncGenerator<QaEvent, string> {
     // 检索（FR-005 消费 001 + hybrid_rerank；domain 域过滤防跨域混用文件）
-    const hits = await this.deps.retrieve(q, domain);
+    // 检索失败必须走契约 error 事件（审查 I-2：曾裸抛导致 SSE 断流）
+    let hits: RetrieverResult[];
+    try {
+      hits = await this.deps.retrieve(q, domain);
+    } catch (e) {
+      yield {
+        type: "error",
+        message: `检索服务不可用，请稍后重试（${e instanceof Error ? e.message : String(e)}）`,
+      };
+      return "";
+    }
 
     // 检索无结果（FR-008）：明示未收录 + 官方渠道引导，不发生成
     if (hits.length === 0) {

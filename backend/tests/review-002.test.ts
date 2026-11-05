@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+import type { Pool } from "pg";
+import { createApp, parseProviderSpec } from "../src/app";
+import { LlmGateway } from "../src/services/llm-gateway";
+
+// 审查 I-1 回归：断连取消链在生产装配处断裂（generate 适配器曾丢弃 signal）
+// 审查 I-2 回归：检索失败必须走 error 事件，不得裸抛断流
+
+describe("app 装配层（审查修复回归）", () => {
+  const HIT = {
+    doc_no: "郑政〔2025〕14号",
+    title: "提取办法",
+    status: "现行有效",
+    score: 0.9,
+    clause: "第五条",
+    excerpt: "原文",
+    source_url: "https://x",
+    needs_disclaimer: false,
+    publish_date: "2025-01-01",
+    repeal_date: null,
+    validity_note: null,
+    supersedes: null,
+  };
+
+  test("I-1：断连 signal 从路由透传到 gateway fetch（上游 LLM 请求被取消）", async () => {
+    let aborted = false;
+    const gateway = new LlmGateway({
+      providers: [{ name: "p", model: "m", baseUrl: "https://p.example.com", apiKey: "k" }],
+      systemPrompt: "s",
+      fetchFn: (url, init) =>
+        new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+          // 挂起：模拟 LLM 流未返回（首字节前）
+        }),
+    });
+    const app = createApp({} as Pool, {
+      qaGateway: gateway,
+      qaRetrieve: async () => [HIT],
+      qaThreshold: 0.1,
+    });
+    const res = await app.request("http://x/qa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "租房提取" }),
+    });
+    const reader = res.body!.getReader();
+    await reader.read(); // 读到 start 事件
+    await reader.cancel(); // 断连 → onAbort → ctrl.abort → gateway fetch signal
+    await Bun.sleep(50);
+    expect(aborted).toBe(true);
+  });
+
+  test("I-2：检索抛错 → error 事件（契约事件而非裸抛断流）", async () => {
+    const gateway = new LlmGateway({
+      providers: [{ name: "p", model: "m", baseUrl: "https://p.example.com", apiKey: "k" }],
+      systemPrompt: "s",
+      fetchFn: async () => new Response("{}", { status: 200 }),
+    });
+    const app = createApp({} as Pool, {
+      qaGateway: gateway,
+      qaRetrieve: async () => {
+        throw new Error("检索服务 HTTP 500");
+      },
+      qaThreshold: 0.1,
+    });
+    const res = await app.request("http://x/qa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "租房提取" }),
+    });
+    const text = await res.text();
+    const events = text
+      .split("\n\n")
+      .filter((b) => b.startsWith("data:"))
+      .map((b) => JSON.parse(b.slice(5).trim()));
+    expect(events.map((e) => e.type)).toEqual(["start", "error", "done"]);
+    expect(events[1].message).toContain("检索");
+  });
+});
