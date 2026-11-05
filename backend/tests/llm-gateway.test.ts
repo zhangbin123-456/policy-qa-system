@@ -123,3 +123,64 @@ describe("llm-gateway 生成网关", () => {
     await expect(gw.generate(USER)).rejects.toThrow();
   });
 });
+
+// ---- 流式生成（T006 主链路消费；FR-011 首字符 <2s 依赖真流式） ----
+
+function sseStream(chunks: string[]): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(c) {
+      for (const chunk of chunks) c.enqueue(enc.encode(chunk));
+      c.close();
+    },
+  });
+}
+
+function streamFetch(chunks: string[]) {
+  return async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+    return new Response(sseStream(chunks), { status: 200 });
+  };
+}
+
+describe("llm-gateway 流式生成", () => {
+  test("SSE 流解析为字符增量（data 行 + [DONE] 终止）", async () => {
+    calls = [];
+    const gw = new LlmGateway({
+      providers: [PRIMARY],
+      systemPrompt: SYSTEM,
+      fetchFn: streamFetch([
+        'data: {"choices":[{"delta":{"content":"结论："}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"可以提取。"}}]}\n\n',
+        "data: [DONE]\n\n",
+      ]),
+    });
+    const chunks: string[] = [];
+    for await (const c of gw.generateStream(USER)) chunks.push(c);
+    expect(chunks).toEqual(["结论：", "可以提取。"]);
+    // 流式请求体 stream: true
+    expect(calls[0].body.stream).toBe(true);
+  });
+
+  test("流式主通道失败 → 自动切备通道", async () => {
+    calls = [];
+    const gw = new LlmGateway({
+      providers: [PRIMARY, BACKUP],
+      systemPrompt: SYSTEM,
+      fetchFn: async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+        if (String(url).startsWith("https://primary.")) {
+          return new Response("{}", { status: 500 });
+        }
+        return new Response(
+          sseStream(['data: {"choices":[{"delta":{"content":"备用"}}]}\n\n', "data: [DONE]\n\n"]),
+          { status: 200 },
+        );
+      },
+    });
+    const chunks: string[] = [];
+    for await (const c of gw.generateStream(USER)) chunks.push(c);
+    expect(chunks).toEqual(["备用"]);
+    expect(calls).toHaveLength(2);
+  });
+});

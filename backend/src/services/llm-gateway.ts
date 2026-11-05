@@ -63,6 +63,91 @@ export class LlmGateway {
     );
   }
 
+  /**
+   * 流式生成（FR-011 首字符 <2s 依赖真流式）。
+   * 切换语义：首字节前失败 → 自动切下一通道；已 yield 增量后失败 → 直接抛
+   * （避免前端已收到部分 delta 后重发另一通道的完整答案）。
+   */
+  async *generateStream(userContent: string): AsyncGenerator<string> {
+    let lastError: unknown = null;
+    for (const p of this.providers) {
+      try {
+        const it = this.callStream(p, userContent);
+        const first = await it.next();
+        if (first.done) return;
+        yield first.value;
+        yield* it;
+        return;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw new LlmGatewayError(
+      `全部生成通道失败：${lastError instanceof Error ? lastError.message : String(lastError)}`,
+    );
+  }
+
+  private async *callStream(
+    p: ProviderConfig,
+    userContent: string,
+  ): AsyncGenerator<string> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    try {
+      const res = await this.fetchFn(`${p.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${p.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: p.model,
+          messages: [
+            { role: "system", content: this.systemPrompt },
+            { role: "user", content: userContent },
+          ],
+          stream: true,
+        }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} from ${p.name}`);
+      }
+      if (!res.body) {
+        throw new Error(`无响应体 from ${p.name}`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = buf.indexOf("\n\n")) !== -1) {
+          const raw = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          for (const line of raw.split("\n")) {
+            if (!line.startsWith("data:")) continue;
+            const data = line.slice(5).trim();
+            if (data === "[DONE]") return;
+            try {
+              const j = JSON.parse(data) as {
+                choices?: { delta?: { content?: string } }[];
+              };
+              const c = j.choices?.[0]?.delta?.content;
+              if (typeof c === "string" && c) yield c;
+            } catch {
+              // 坏行忽略（SSE 心跳/注释行）
+            }
+          }
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async call(p: ProviderConfig, userContent: string): Promise<string> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);

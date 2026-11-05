@@ -1,0 +1,156 @@
+/**
+ * qa-service：问答编排主链路（FR-001/003/005/006/007）。
+ *
+ * 流程：输入校验（1-200 字符）→ 领域判定 → 检索（消费 001 filtered_search +
+ * hybrid_rerank，经 rag 检索服务）→ 相关性阈值（默认 0.5 可配置）→ 流式生成 →
+ * 事件组装（contracts/qa-answer-contract.md §2 事件序列）。
+ *
+ * 追问链（T009）、跨域分支（T011）、阈值兜底细化（T012）、降级卡片（T013）
+ * 在后续 task 增量接入。
+ */
+import { classify } from "./query-classifier";
+
+/** 检索条目（rag 检索服务返回：001 过滤结果 + 条款片段） */
+export interface RetrieverResult {
+  doc_no: string;
+  title: string;
+  status: string;
+  score: number;
+  clause: string | null;
+  excerpt: string | null;
+  source_url: string;
+  needs_disclaimer: boolean;
+}
+
+export interface CitationRef {
+  n: number;
+  policy_doc_no: string;
+  clause: string | null;
+  excerpt: string | null;
+  validity_status: string;
+  source_url: string;
+}
+
+export type QaEvent =
+  | { type: "start"; session_id: string }
+  | { type: "delta"; text: string }
+  | { type: "citations"; refs: CitationRef[] }
+  | { type: "disclaimer"; text: string }
+  | { type: "done"; latency_ms: number }
+  | { type: "degrade"; cards: unknown[] }
+  | { type: "error"; message: string };
+
+export interface QaDeps {
+  classify: typeof classify;
+  /** 检索（生产 = HTTP 调 rag 检索服务；测试注入 fake） */
+  retrieve: (question: string) => Promise<RetrieverResult[]>;
+  /** 流式生成（生产 = LlmGateway.generateStream；测试注入 fake） */
+  generate: (userContent: string) => AsyncGenerator<string>;
+  /** 相关性阈值（FR-007，初始 0.5 可配置） */
+  threshold?: number;
+}
+
+/** 契约 §1 / quickstart §7 固定文案 */
+export const ERROR_TOO_LONG = "问题过长，请精简后重试";
+export const ERROR_EMPTY = "请输入政策问题";
+
+/** 契约 §5 域外拒答（官方渠道按三域入口列出） */
+export const REJECT_TEXT =
+  "本产品仅覆盖郑州公积金 / 医保 / 落户政策，建议通过官方渠道查询：" +
+  "郑州住房公积金管理中心（gjj.zhengzhou.gov.cn）、" +
+  "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
+  "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
+
+/** 契约 §4 无把握兜底开头 */
+export const DISCLAIMER_PREFIX = "以下回答仅供参考，建议以官方最新文件为准。";
+
+/** 001 契约 §3 未确认条目提示 */
+export const DISCLAIMER_UNCONFIRMED =
+  "该文件时效状态未确认，以官方最新文件为准";
+
+const DEFAULT_THRESHOLD = 0.5;
+const MAX_QUESTION_CHARS = 200;
+
+/** 生成上下文：问题 + 编号检索材料 + 指令（引用标记 + 表格数据 R7） */
+function buildUserContent(question: string, hits: RetrieverResult[]): string {
+  const refs = hits
+    .map((h, i) => {
+      const parts = [`[${i + 1}] ${h.doc_no}《${h.title}》`];
+      if (h.clause) parts.push(`${h.clause}`);
+      if (h.excerpt) parts.push(`原文：${h.excerpt}`);
+      if (h.status !== "现行有效") parts.push(`时效状态：${h.status}`);
+      return parts.join(" ");
+    })
+    .join("\n");
+  return [
+    `【问题】${question}`,
+    "【参考政策文件】",
+    refs,
+    "【要求】结论先行、分点陈述；每条关键断言必须带引用标记 [n]（n 为文件编号）；" +
+      "金额/比例/额度数据必须来自原文并带引用，不得推算。",
+  ].join("\n");
+}
+
+export class QaService {
+  constructor(private deps: QaDeps) {}
+
+  async *ask(question: string, sessionId: string | null): AsyncGenerator<QaEvent> {
+    const started = Date.now();
+    const sid = sessionId ?? crypto.randomUUID();
+    yield { type: "start", session_id: sid };
+
+    // 1) 输入校验（FR-001）
+    const q = question.trim();
+    if (!q) {
+      yield { type: "error", message: ERROR_EMPTY };
+      return;
+    }
+    if (q.length > MAX_QUESTION_CHARS) {
+      yield { type: "error", message: ERROR_TOO_LONG };
+      return;
+    }
+
+    // 2) 领域判定（FR-002）
+    const cls = this.deps.classify(q, { hasHistory: false });
+    if (cls.domain === "域外") {
+      yield { type: "delta", text: REJECT_TEXT };
+      yield { type: "done", latency_ms: Date.now() - started };
+      return;
+    }
+
+    // 3) 检索（FR-005 消费 001 + hybrid_rerank）
+    const hits = await this.deps.retrieve(q);
+
+    // 4) 相关性阈值（FR-007，初始 0.5；T012 细化兜底引导）
+    const threshold = this.deps.threshold ?? DEFAULT_THRESHOLD;
+    const topScore = hits.length > 0 ? Math.max(...hits.map((h) => h.score)) : 0;
+    if (hits.length === 0 || topScore < threshold) {
+      yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
+      yield { type: "done", latency_ms: Date.now() - started };
+      return;
+    }
+
+    // 5) 流式生成（FR-001/011）
+    const gen = this.deps.generate(buildUserContent(q, hits));
+    for await (const chunk of gen) {
+      yield { type: "delta", text: chunk };
+    }
+
+    // 6) 事件组装（契约 §2：start → delta* → citations → (disclaimer?) → done）
+    yield {
+      type: "citations",
+      refs: hits.map((h, i) => ({
+        n: i + 1,
+        policy_doc_no: h.doc_no,
+        clause: h.clause,
+        excerpt: h.excerpt,
+        validity_status: h.status,
+        source_url: h.source_url,
+      })),
+    };
+    if (hits.some((h) => h.needs_disclaimer)) {
+      yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
+    }
+    yield { type: "done", latency_ms: Date.now() - started };
+  }
+}
