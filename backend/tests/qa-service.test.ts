@@ -214,6 +214,20 @@ describe("qa-service 单轮主链路", () => {
     const dis = events.filter((e) => e.type === "disclaimer");
     expect(dis).toHaveLength(0);
   });
+
+  test("生成上下文固化 R7：金额/比例/额度数据必须来自原文并带引用不得推算（T014）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "起付线八百元 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "住院报销起付线是多少");
+    expect(captured).toContain("金额/比例/额度数据必须来自原文并带引用");
+    expect(captured).toContain("不得推算");
+  });
 });
 
 // ---- T009 追问链（FR-004，AC-F1-04） ----
