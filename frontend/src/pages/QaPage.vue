@@ -13,7 +13,12 @@ import ChatStream from "../components/ChatStream.vue";
 /** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search） */
 const initialQuestion = computed(() => {
   const m = /[?&]q=([^&]+)/.exec(window.location.search);
-  return m ? decodeURIComponent(m[1]) : "";
+  if (!m) return "";
+  try {
+    return decodeURIComponent(m[1]); // 审查 M-9：畸形 % 序列防渲染崩
+  } catch {
+    return "";
+  }
 });
 </script>
 

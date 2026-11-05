@@ -238,4 +238,33 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(body.question).toBe("租房提取公积金需要什么材料");
     expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
   });
+
+  test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {
+    // 第一条答案长（打字机慢），流结束后立即问第二条
+    const LONG = "第一条答案很长很长很长很长很长很长";
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: LONG },
+            { type: "citations", refs: [] },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "第二条" },
+            { type: "citations", refs: [] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    // 打字机还没排空（LONG 约 20 字）就发第二条
+    await ask(wrapper, "问题二");
+    // 第一条答案应完整保留（send 前 syncLastText）
+    await waitFor(() => wrapper.text().includes("第二条"));
+    expect(wrapper.text()).toContain("第一条答案很长");
+  });
 });

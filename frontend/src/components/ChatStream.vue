@@ -67,6 +67,13 @@ function syncLastText(): void {
   if (last && last.role === "assistant") last.text = typingShown.value;
 }
 
+/** 审查 M-4：新发送前把上一条剩余 pending 一次性并入（答案完整不丢） */
+function finalizeTyping(): void {
+  typingShown.value += pending.join("");
+  pending.length = 0;
+  syncLastText();
+}
+
 function scheduleTick(): void {
   timer = setTimeout(() => {
     const ch = pending.shift();
@@ -144,6 +151,8 @@ async function send(): Promise<void> {
     errorMsg.value = "问题过长，请精简后重试";
     return;
   }
+  // 审查 M-4：新发送前先把上一条打字机剩余同步到消息（防答案丢失）
+  finalizeTyping();
   errorMsg.value = null;
   degrade.value = null;
   disclaimers.value = [];
@@ -192,20 +201,30 @@ async function send(): Promise<void> {
 
 <template>
   <div class="chat-stream flex flex-col gap-4">
-    <!-- 消息区：用户气泡 + 结论先行块（常驻容器，DESIGN.md Top Layer） -->
+    <!-- 消息区：用户气泡 + 结论先行块（常驻容器，DESIGN.md Top Layer）
+         多轮消息全部渲染（M-4 回归：追问后历史答案不丢） -->
     <div class="flex flex-col gap-2">
+      <template v-for="(msg, i) in messages" :key="i">
+        <div
+          v-if="msg.role === 'user'"
+          class="self-end max-w-[85%] rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-800 shadow-sm"
+        >
+          {{ msg.text }}
+        </div>
+        <div
+          v-else
+          data-testid="qa-conclusion"
+          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
+        >
+          {{ i === messages.length - 1 && (streaming || typingActive) ? typingShown : msg.text }}
+        </div>
+      </template>
       <div
-        v-for="(msg, i) in messages.filter((m) => m.role === 'user')"
-        :key="`u${i}`"
-        class="self-end max-w-[85%] rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-800 shadow-sm"
-      >
-        {{ msg.text }}
-      </div>
-      <div
+        v-if="messages.length === 0"
         data-testid="qa-conclusion"
         class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
       >
-        {{ streaming || typingActive ? typingShown : messages[messages.length - 1]?.text ?? "" }}
+        <span class="font-normal text-slate-400">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
     </div>
 

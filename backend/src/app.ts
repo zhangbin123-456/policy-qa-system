@@ -22,11 +22,18 @@ export interface AppOptions {
   /** 测试注入：qa 生成网关（默认从 env 组装主备） */
   qaGateway?: LlmGateway;
   /** 测试注入：qa 检索（默认 HTTP 调 rag 检索服务） */
-  qaRetrieve?: (question: string) => Promise<RetrieverResult[]>;
+  qaRetrieve?: (question: string, domain: string) => Promise<RetrieverResult[]>;
   /** 测试注入：相关性阈值（默认 0.5） */
   qaThreshold?: number;
   /** rag 检索服务地址（默认 http://127.0.0.1:8100） */
   ragUrl?: string;
+}
+
+/** QA_THRESHOLD 解析（审查 M-6：NaN/空串会使阈值兜底恒失效；"0"=合法禁用值） */
+export function parseThreshold(v: string | undefined): number {
+  if (!v) return 0.5;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0.5;
 }
 
 const ACCOUNT_KEYS: Record<string, string> = {
@@ -98,7 +105,7 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
       gateway.generateStream(userContent, signal),
     sessionStore: new SessionStore(), // 内存态游客会话（FR-004，进程级单例）
     // FR-007：初始 0.5，评测集标定后调整（T012）；QA_THRESHOLD env 便于 dev 验证
-    threshold: opts.qaThreshold ?? Number(process.env.QA_THRESHOLD ?? "0.5"),
+    threshold: opts.qaThreshold ?? parseThreshold(process.env.QA_THRESHOLD),
   });
   app.route("/", qaRoutes(qa));
 

@@ -14,7 +14,7 @@ export function qaRoutes(service: QaService): Hono {
   app.post("/qa", async (c) => {
     let body: { question?: unknown; session_id?: unknown } = {};
     try {
-      body = await c.req.json();
+      body = (await c.req.json()) ?? {}; // 审查 M-2：字面 null body 防 TypeError
     } catch {
       // 非 JSON body：按空输入走校验
     }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Pool } from "pg";
-import { createApp, parseProviderSpec } from "../src/app";
+import { createApp, parseProviderSpec, parseThreshold } from "../src/app";
 import { LlmGateway } from "../src/services/llm-gateway";
 import { QA_SYSTEM_PROMPT } from "../src/services/qa-service";
 
@@ -83,5 +83,34 @@ describe("app 装配层（审查修复回归）", () => {
 
   test("I-4：system 前缀含 R2 层级指令（郑州优先 + 注明层级差异）", () => {
     expect(QA_SYSTEM_PROMPT).toContain("优先引用郑州版并注明层级差异");
+  });
+
+  test("M-6：parseThreshold 非数字回退 0.5（NaN 会使阈值兜底恒失效）", () => {
+    expect(parseThreshold("0.3")).toBe(0.3);
+    expect(parseThreshold("abc")).toBe(0.5);
+    expect(parseThreshold(undefined)).toBe(0.5);
+    expect(parseThreshold("")).toBe(0.5);
+  });
+
+  test("M-2：JSON 字面 null body 走空输入校验（不裸抛）", async () => {
+    const app = createApp({} as Pool, {
+      qaGateway: new LlmGateway({
+        providers: [{ name: "p", model: "m", baseUrl: "https://p.example.com", apiKey: "k" }],
+        systemPrompt: "s",
+      }),
+      qaRetrieve: async () => [HIT],
+    });
+    const res = await app.request("http://x/qa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "null",
+    });
+    const text = await res.text();
+    const events = text
+      .split("\n\n")
+      .filter((b) => b.startsWith("data:"))
+      .map((b) => JSON.parse(b.slice(5).trim()));
+    expect(events.map((e) => e.type)).toEqual(["start", "error"]);
+    expect(events[1].message).toBe("请输入政策问题");
   });
 });

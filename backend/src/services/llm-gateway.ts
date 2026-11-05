@@ -131,10 +131,11 @@ export class LlmGateway {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
+      let gotAny = false;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        buf += decoder.decode(value, { stream: true });
+        buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n"); // 审查 M-5：CRLF 归一
         let idx: number;
         while ((idx = buf.indexOf("\n\n")) !== -1) {
           const raw = buf.slice(0, idx);
@@ -142,18 +143,27 @@ export class LlmGateway {
           for (const line of raw.split("\n")) {
             if (!line.startsWith("data:")) continue;
             const data = line.slice(5).trim();
-            if (data === "[DONE]") return;
+            if (data === "[DONE]") {
+              if (!gotAny) throw new Error(`空流 from ${p.name}`); // 审查 M-5
+              return;
+            }
             try {
               const j = JSON.parse(data) as {
                 choices?: { delta?: { content?: string } }[];
               };
               const c = j.choices?.[0]?.delta?.content;
-              if (typeof c === "string" && c) yield c;
+              if (typeof c === "string" && c) {
+                gotAny = true;
+                yield c;
+              }
             } catch {
               // 坏行忽略（SSE 心跳/注释行）
             }
           }
         }
+      }
+      if (!gotAny) {
+        throw new Error(`空流 from ${p.name}`); // 审查 M-5：200 空流视作失败（切备）
       }
     } finally {
       clearTimeout(timer);

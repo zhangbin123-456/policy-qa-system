@@ -183,4 +183,40 @@ describe("llm-gateway 流式生成", () => {
     expect(chunks).toEqual(["备用"]);
     expect(calls).toHaveLength(2);
   });
+
+  test("主通道 200 空流 → 视作失败切备（审查 M-5）", async () => {
+    calls = [];
+    const gw = new LlmGateway({
+      providers: [PRIMARY, BACKUP],
+      systemPrompt: SYSTEM,
+      fetchFn: async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+        if (String(url).startsWith("https://primary.")) {
+          return new Response(sseStream(["data: [DONE]\n\n"]), { status: 200 });
+        }
+        return new Response(
+          sseStream(['data: {"choices":[{"delta":{"content":"备用"}}]}\n\n', "data: [DONE]\n\n"]),
+          { status: 200 },
+        );
+      },
+    });
+    const chunks: string[] = [];
+    for await (const c of gw.generateStream(USER)) chunks.push(c);
+    expect(chunks).toEqual(["备用"]);
+  });
+
+  test("CRLF 分隔的 SSE 正常解析（审查 M-5）", async () => {
+    const gw = new LlmGateway({
+      providers: [PRIMARY],
+      systemPrompt: SYSTEM,
+      fetchFn: async () =>
+        new Response(
+          sseStream(['data: {"choices":[{"delta":{"content":"甲"}}]}\r\n\r\n', "data: [DONE]\r\n\r\n"]),
+          { status: 200 },
+        ),
+    });
+    const chunks: string[] = [];
+    for await (const c of gw.generateStream(USER)) chunks.push(c);
+    expect(chunks).toEqual(["甲"]);
+  });
 });
