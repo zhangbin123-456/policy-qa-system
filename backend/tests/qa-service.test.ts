@@ -123,8 +123,29 @@ describe("qa-service 单轮主链路", () => {
     const dis = events.find((e) => e.type === "disclaimer");
     expect(dis).toBeDefined();
     expect(dis.text).toContain("以下回答仅供参考，建议以官方最新文件为准");
+    // 契约 §4：后接官方查询引导
+    expect(dis.text).toContain("官方渠道查询");
     // 阈值不足不生成
     expect(events.find((e) => e.type === "delta")).toBeUndefined();
+  });
+
+  test("阈值可配置：调高后中分样例也触发；调低后低分样例不触发（T012）", async () => {
+    // threshold=0.9：0.8 分也触发
+    const high = new QaService(makeDeps({ threshold: 0.9 }));
+    const eventsHigh = await collect(high, "租房提取");
+    expect(eventsHigh.find((e) => e.type === "disclaimer")).toBeDefined();
+    expect(eventsHigh.find((e) => e.type === "delta")).toBeUndefined();
+
+    // threshold=0.1：0.3 分不触发，正常生成
+    const low = new QaService(
+      makeDeps({
+        threshold: 0.1,
+        retrieve: async () => [hit({ score: 0.3 })],
+      }),
+    );
+    const eventsLow = await collect(low, "租房提取");
+    expect(eventsLow.find((e) => e.type === "disclaimer")).toBeUndefined();
+    expect(eventsLow.find((e) => e.type === "delta")).toBeDefined();
   });
 
   test("检索条目 needs_disclaimer：发 disclaimer 事件（001 契约 §3）", async () => {

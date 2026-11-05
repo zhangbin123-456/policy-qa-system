@@ -79,8 +79,12 @@ export const NOT_FOUND_TEXT =
   "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
   "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
 
-/** 契约 §4 无把握兜底开头 */
-export const DISCLAIMER_PREFIX = "以下回答仅供参考，建议以官方最新文件为准。";
+/** 契约 §4 无把握兜底：固定开头 + 官方查询引导 */
+export const DISCLAIMER_PREFIX =
+  "以下回答仅供参考，建议以官方最新文件为准。" +
+  "可通过官方渠道查询：郑州住房公积金管理中心（gjj.zhengzhou.gov.cn）、" +
+  "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
+  "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
 
 /** 001 契约 §3 未确认条目提示 */
 export const DISCLAIMER_UNCONFIRMED =
