@@ -292,3 +292,71 @@ describe("qa-service 追问链", () => {
     expect(h[0].answer).toContain("答案 [1]");
   });
 });
+
+// ---- T010 追问边界四场景（FR-004 窗口规则，data-model.md） ----
+
+describe("qa-service 追问边界", () => {
+  function followupDeps(store: SessionStore, ctxLog: string[]) {
+    return makeDeps({
+      sessionStore: store,
+      classify: (q, opts) => ({
+        domain: "公积金",
+        domains: ["公积金"],
+        is_followup: opts.hasHistory && /那|这个|呢|还有/.test(q),
+      }),
+      generate: async function* (userContent: string) {
+        ctxLog.push(userContent);
+        yield "答 [1]。";
+      },
+    });
+  }
+
+  test("场景1 刷新清空：新 sessionId 含特征词 → hasHistory=false 不带历史", async () => {
+    const store = new SessionStore();
+    const ctxLog: string[] = [];
+    const deps = followupDeps(store, ctxLog);
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s-a");
+    // 刷新后新会话：同特征词问题（模拟用户新开页面重问）
+    await collect(svc, "那怎么办理呢？", "s-b");
+    expect(ctxLog[1]).not.toContain("租房提取公积金需要什么材料");
+  });
+
+  test("场景2 3 轮截断：5 轮后追问只带最近 3 轮", async () => {
+    const store = new SessionStore();
+    const ctxLog: string[] = [];
+    const deps = followupDeps(store, ctxLog);
+    const svc = new QaService(deps);
+    const questions = ["问题一", "问题二", "问题三", "问题四", "问题五"];
+    for (const q of questions) {
+      await collect(svc, q, "s-c");
+    }
+    await collect(svc, "那第六问呢？", "s-c");
+    const last = ctxLog[ctxLog.length - 1];
+    expect(last).toContain("问题三");
+    expect(last).toContain("问题四");
+    expect(last).toContain("问题五");
+    expect(last).not.toContain("问题一");
+    expect(last).not.toContain("问题二");
+  });
+
+  test("场景3 指代不明：特征词追问 → 按最近话题并入历史（不强制澄清）", async () => {
+    const store = new SessionStore();
+    const ctxLog: string[] = [];
+    const deps = followupDeps(store, ctxLog);
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s-d");
+    await collect(svc, "这个怎么办理？", "s-d"); // 指代不明
+    expect(ctxLog[1]).toContain("租房提取公积金需要什么材料");
+  });
+
+  test("场景4 新话题：无特征词新问题 → 不带历史", async () => {
+    const store = new SessionStore();
+    const ctxLog: string[] = [];
+    const deps = followupDeps(store, ctxLog);
+    const svc = new QaService(deps);
+    await collect(svc, "租房提取公积金需要什么材料", "s-e");
+    await collect(svc, "住院报销起付线是多少", "s-e"); // 全新话题
+    expect(ctxLog[1]).not.toContain("租房提取公积金需要什么材料");
+  });
+});
