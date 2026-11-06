@@ -41,24 +41,28 @@ const groups = computed<Group[]>(() => {
 
 // ---- 定位与高亮（样本交互：scrollIntoView + 1.8s ring） ----
 const HIGHLIGHT_MS = 1800;
-const highlighted = ref<number | null>(null);
-const entryEls = new Map<number, HTMLElement>();
+// 审查 #1：跨域合并会产生重复 n——定位/高亮必须用唯一键（doc_no-n-idx），
+// 点击 [n] 定位首个匹配条目（域 A 优先），绝不双亮（宪法 III 不可标错）
+const highlighted = ref<string | null>(null);
+const entryEls = new Map<string, HTMLElement>();
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
 // ---- 移动端底部抽屉（T011；<768px 折叠，DESIGN.md §Layout 底部 action sheet） ----
 const open = ref(false);
 
-function setEntryEl(n: number, el: unknown): void {
-  if (el instanceof HTMLElement) entryEls.set(n, el);
-  else entryEls.delete(n);
+function setEntryEl(key: string, el: unknown): void {
+  if (el instanceof HTMLElement) entryEls.set(key, el);
+  else entryEls.delete(key);
 }
 
 function locate(n: number): void {
-  const el = entryEls.get(n);
+  const key = [...entryEls.keys()].find((k) => k.startsWith(n + "-"));
+  if (!key) return;
+  const el = entryEls.get(key);
   if (!el) return;
   open.value = true; // 审查 #11：移动端抽屉关闭态点击 [n] 也要展开（桌面无副作用）
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  highlighted.value = n;
+  highlighted.value = key;
   if (highlightTimer !== null) clearTimeout(highlightTimer);
   highlightTimer = setTimeout(() => {
     highlighted.value = null;
@@ -146,8 +150,8 @@ onBeforeUnmount(() => {
         v-for="(r, idx) in g.refs"
         :key="`${g.doc_no}-${r.n}-${idx}`"
         data-testid="citation-entry-wrap"
-        :ref="(el) => setEntryEl(r.n, el)"
-        :class="highlighted === r.n ? 'rounded-xl ring-2 ring-sky-600' : ''"
+        :ref="(el) => setEntryEl(r.n + '-' + r.policy_doc_no + '-' + idx, el)"
+        :class="highlighted === r.n + '-' + r.policy_doc_no + '-' + idx ? 'rounded-xl ring-2 ring-sky-600' : ''"
       >
         <CitationEntry :entry="r" />
       </div>

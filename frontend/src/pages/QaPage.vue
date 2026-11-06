@@ -32,6 +32,10 @@ const sidebarRef = ref<InstanceType<typeof CitationSidebar> | null>(null);
 
 /** 审查 #3：每轮最终引用快照（msg_index → 该轮 refs+答案）——点击历史轮 [n] 时切侧栏 */
 const turns = new Map<number, { refs: CitationRef[]; answer_text: string }>();
+// 审查 #3：钉住——用户查看历史轮快照时，新一轮数据不覆盖侧栏（直到发新问）
+const pinnedTurn = ref<number | null>(null);
+// 审查 #4：本轮是否收到 citations 事件（拒答/无结果流不判缺引用警示）
+const citationsSeen = ref(false);
 
 /** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2）
  *  历史轮点击：先把侧栏切到该轮引用快照再定位（审查 #3，防误定位最新轮） */
@@ -40,6 +44,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
   if (turn) {
     refs.value = turn.refs;
     answerText.value = turn.answer_text;
+    pinnedTurn.value = msg_index; // 审查 #3：钉住该轮，新一轮事件不覆盖
     await sidebarRef.value?.$nextTick?.();
   }
   sidebarRef.value?.locate(n);
@@ -61,8 +66,17 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
         <ChatStream
           :initial-question="initialQuestion"
           :interactive="!degraded"
-          @citations="(r) => { refs = r; answerText = ''; }"
-          @answer-finalized="(p) => { refs = p.refs; answerText = p.answer_text; turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text }); }"
+          @citations="(r) => {
+            citationsSeen = r.length > 0;
+            if (r.length === 0) { pinnedTurn = null; refs = []; answerText = ''; }
+            else if (pinnedTurn === null) { refs = r; answerText = ''; }
+          }"
+          @answer-finalized="(p) => {
+            citationsSeen = p.has_citations; // 审查 #4：注入清空与 send 清空区分
+            turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text });
+            if (p.aborted) return;
+            if (pinnedTurn === null) { refs = p.refs; answerText = p.answer_text; }
+          }"
           @citation-locate="onLocate"
           @degrade-state="(d) => (degraded = d)"
         />
@@ -78,7 +92,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
             <span class="material-symbols-outlined text-[20px] text-blue-800">format_quote</span>
             <h2 class="text-sm font-bold text-slate-800">引用侧栏</h2>
           </div>
-          <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="answerText" />
+          <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
         </div>
       </aside>
     </div>

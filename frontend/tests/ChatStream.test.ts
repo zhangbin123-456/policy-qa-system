@@ -363,7 +363,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(payload.refs).toHaveLength(1);
   });
 
-  test("审查批 A 回归：error 流 → 不发射 answer-finalized（不误挂缺引用警示）", async () => {
+  test("审查批 A/#2：error 流 → 发射 aborted finalize（turns 快照；不误挂缺引用警示由 QaPage 处理）", async () => {
     const wrapper = mountWith([
       { type: "start", session_id: "s" },
       { type: "delta", text: "结论" },
@@ -372,7 +372,9 @@ describe("ChatStream 事件渲染与打字机", () => {
     ]);
     await ask(wrapper, "问题");
     await sleep(200); // 排空窗口
-    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+    const finals = wrapper.emitted("answer-finalized")!;
+    expect(finals).toHaveLength(1);
+    expect(finals[0][0].aborted).toBe(true);
   });
 
   test("审查批 A 回归：残留打字机 timer 被清——新一问不再收到空 finalize", async () => {
@@ -468,5 +470,28 @@ describe("ChatStream 事件渲染与打字机", () => {
     // 第一条答案应完整保留（send 前 syncLastText）
     await waitFor(() => wrapper.text().includes("第二条"));
     expect(wrapper.text()).toContain("第一条答案很长");
+  });
+});
+
+
+describe("审查批 F", () => {
+  test("#9：已 finalize 轮不重复发射（两轮恰好两次）", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: call === 1 ? "第一条答案" : "第二条答案" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    await ask(wrapper, "问题二");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
+    await sleep(200);
+    await sleep(200);
   });
 });

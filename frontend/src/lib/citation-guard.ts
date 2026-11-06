@@ -40,20 +40,18 @@ export interface MarkMatch {
   end: number;
 }
 
-/** [n] 识别启发式：1-2 位数字，且后接 标点(\p{P})/空白/[ /行尾 */
-const MARK_RE = /\[(\d{1,2})\]/g;
-
-function isCitationContext(after: string): boolean {
-  return after === "" || /[\s\p{P}\[]/u.test(after);
-}
+/**
+ * [n] 识别口径（审查 #6/#13）：与 backend/src/services/citation-guard.ts 完全一致
+ * ——/\[(\d+)\]/g 无上下文、任意位数。两侧规则必须同步修改（契约 §3 是唯一事实源）。
+ */
+const MARK_RE = /\[(\d+)\]/g;
 
 /** 找出答案中所有引用标记（含位置；供 guard 与 CitationMarkdown 共用同一识别口径） */
 export function findCitationMarks(text: string): MarkMatch[] {
   const found: MarkMatch[] = [];
   for (const m of text.matchAll(MARK_RE)) {
     const index = m.index ?? 0;
-    const after = text[index + m[0].length] ?? "";
-    if (isCitationContext(after)) found.push({ n: Number(m[1]), index, end: index + m[0].length });
+    found.push({ n: Number(m[1]), index, end: index + m[0].length });
   }
   return found;
 }

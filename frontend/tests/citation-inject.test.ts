@@ -30,7 +30,7 @@ describe("citation-inject 注入开关", () => {
     expect(stripCitationMarks("无标记答案")).toBe("无标记答案");
   });
 
-  test("审查 #10：strip 只剥引用格式标记，正文非引用括号不破坏", () => {
-    expect(stripCitationMarks("本政策自[2025]年施行。[1]")).toBe("本政策自[2025]年施行。");
+  test("审查 #10/#6：strip 与 guard 同口径（[2025] 也是标记，照剥）", () => {
+    expect(stripCitationMarks("本政策自[2025]年施行。[1]")).toBe("本政策自年施行。");
   });
 });

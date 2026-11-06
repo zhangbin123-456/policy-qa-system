@@ -87,3 +87,17 @@ describe("CitationEntry 单条目卡片", () => {
     expect(wrapper.text()).toContain("郑州住房公积金提取管理办法实施细则");
   });
 });
+
+
+describe("审查批 F", () => {
+  test("#10：entry 变化时 expanded 重置（跨轮不泄漏展开态）", async () => {
+    const long = "甲乙丙丁".repeat(80);
+    const wrapper = mount(CitationEntry, { props: { entry: entry({ excerpt: long }) } });
+    await wrapper.find("[data-testid=citation-excerpt-expand]").trigger("click");
+    expect(wrapper.find("[data-testid=citation-excerpt]").text()).toBe(long);
+    // 同 n 不同条目（另一轮同文号条款）
+    await wrapper.setProps({ entry: entry({ excerpt: "新原文" }) });
+    expect(wrapper.find("[data-testid=citation-excerpt]").text()).toBe("新原文");
+    expect(wrapper.find("[data-testid=citation-excerpt-expand]").exists()).toBe(false);
+  });
+});

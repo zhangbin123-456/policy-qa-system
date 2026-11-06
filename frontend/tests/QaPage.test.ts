@@ -148,12 +148,11 @@ describe("QaPage 问答页", () => {
       writable: true,
     });
     const wrapper = mount(QaPage);
-    // 打字机排空 → answer-finalized → 侧栏 guard 判「断言完全无标记」
-    await waitFor(() => wrapper.text().includes("本答案缺少引用，建议谨慎采信"));
+    await waitFor(() => wrapper.text().includes("本产品仅覆盖郑州公积金"));
+    await sleep(300);
+    expect(wrapper.text()).not.toContain("本答案缺少引用，建议谨慎采信");
     const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
     expect(sidebar.exists()).toBe(true);
-    expect(sidebar.text()).toContain("本答案缺少引用，建议谨慎采信");
-    expect(sidebar.findAll('[data-testid="citation-entry"]')).toHaveLength(0);
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
 

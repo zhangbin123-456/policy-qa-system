@@ -81,6 +81,10 @@ const sessionId = ref<string | null>(null); // 组件级=页面刷新即清（FR
 
 // ---- 坏引用注入开关（T001；仅 DEV，?inject_citation=out_of_bounds/no_marks） ----
 const injectEnabled = computed(() => isInjectionEnabled(window.location.search));
+// 审查 #4：本轮是否收到过 citations 事件（拒答/无结果流为 false，侧栏不判缺引用）
+const citationsReceived = ref(false);
+// 审查 #9：per-turn finalize 闩锁——已发射的轮不重复发射
+let lastFinalizedIndex = -1;
 const injectMode = computed(() => injectionMode(window.location.search));
 
 // ---- 打字机（码点队列，防半字乱码） ----
@@ -136,23 +140,33 @@ function scheduleTick(): void {
 /** 审查 #2/#7/#9：finalize 发射门禁——流未结束（streaming）或打字机在跑或
  *  pending 未排空时不发（真实 LLM 分块流会中途反复排空，半截答案+空 refs 会
  *  触发假警示）；error 流不 finalize（缺引用 ≠ 生成中断）；done 后由 finally
+    // 审查 #2：error 中断轮也发一次 aborted finalize——QaPage turns 快照需要它，
+    // 点击该轮 [n] 才能切到该轮引用（aborted 载荷不更新侧栏显示）
+    if (errorMsg.value && pending.length === 0 && !typingActive.value) {
+      emitAnswerFinalized(true);
+    }
  *  兜底保证恰好一次发射（打字机比流快的场景）。 */
 /** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text, msg_index }
  *  审查 #10：纯透传——注入已在事件入口变换 SSE 流；
  *  msg_index=该轮 assistant 消息索引（审查 #3 历史轮定位） */
-function emitAnswerFinalized(): void {
+function emitAnswerFinalized(aborted = false): void {
   const last = messages.value[messages.value.length - 1];
   if (!last || last.role !== "assistant") return;
+  const msgIndex = messages.value.length - 1;
+  if (msgIndex === lastFinalizedIndex) return; // 审查 #9：per-turn 闩锁
+  lastFinalizedIndex = msgIndex;
   emit("answer-finalized", {
     refs: refs.value,
     answer_text: last.text,
-    msg_index: messages.value.length - 1,
+    msg_index: msgIndex, // 审查 #3：历史轮定位用消息身份
+    has_citations: citationsReceived.value, // 审查 #4：拒答流不判缺引用
+    aborted, // 审查 #2：error 中断轮只填 turns 快照，QaPage 不更新侧栏显示
   });
 }
 
 function maybeFinalize(): void {
   if (streaming.value || typingActive.value || pending.length > 0) return;
-  if (errorMsg.value) return;
+  if (errorMsg.value) { emitAnswerFinalized(true); return; } // 审查 #2：error 轮排空后发 aborted（turns 快照）
   emitAnswerFinalized();
 }
 
@@ -212,6 +226,7 @@ function handleEvent(ev: Record<string, unknown>): void {
         const last = messages.value[messages.value.length - 1];
         if (last && last.role === "assistant") last.refs = refs.value;
       }
+      citationsReceived.value = true;
       emit("citations", refs.value);
       // 审查 #9 双保险：批次分离场景（打字机已排空）下立即补 finalize
       maybeFinalize();
@@ -250,6 +265,7 @@ async function send(): Promise<void> {
   degrade.value = null;
   disclaimers.value = [];
   refs.value = [];
+  citationsReceived.value = false;
   emit("degrade-state", false); // 新一问开始：侧栏恢复可用
   emit("citations", []); // 审查 #6：立即清空侧栏（旧条目不残留到生成期）
   streaming.value = true;
@@ -290,6 +306,11 @@ async function send(): Promise<void> {
   } finally {
     // 剩余 pending 继续走打字机（不 flush）；消息文本由 syncLastText 收口
     streaming.value = false;
+    // 审查 #2：error 中断轮也发一次 aborted finalize——QaPage turns 快照需要它，
+    // 点击该轮 [n] 才能切到该轮引用（aborted 载荷不更新侧栏显示）
+    if (errorMsg.value && pending.length === 0 && !typingActive.value) {
+      emitAnswerFinalized(true);
+    }
     // 审查 #9：打字机比流快的场景——done 时 pending 已排空则立即 finalize
     // （正常场景由排空出口发射；此处兜底保证恰好一次）
     maybeFinalize();

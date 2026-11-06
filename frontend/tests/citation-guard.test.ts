@@ -79,4 +79,15 @@ describe("citation-guard 校验纯函数", () => {
     expect(out.bad_refs).toEqual([99]);
     expect(out.ok_refs).toHaveLength(10);
   });
+
+});
+
+describe("审查批 F 回归（口径统一）", () => {
+  test("#6/#13：识别口径与后端一致——[1] 后接汉字识别；[2025] 也识别（判坏）", () => {
+    const refs = [ref({ n: 1 })];
+    const out1 = checkCitations({ refs, answer_text: "连续缴存满3个月[1]后可提取" });
+    expect(out1.bad_refs).toEqual([]); // 契约合法标记不再静默丢失
+    const out2 = checkCitations({ refs, answer_text: "本政策自[2025]年实施[1]" });
+    expect(out2.bad_refs).toEqual([2025]); // 与后端同口径：超范围序号如实判坏
+  });
 });

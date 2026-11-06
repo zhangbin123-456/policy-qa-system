@@ -67,7 +67,7 @@ export function parseBlocks(md: string): Block[] {
 
   const flushPara = (): void => {
     if (para.length > 0) {
-      blocks.push({ type: "p", text: para.join(" ") });
+      blocks.push({ type: "p", text: para.join("") }); // 审查 #5：中文折行不插半角空格（不篡改原文）
       para = [];
     }
   };

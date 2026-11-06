@@ -138,3 +138,23 @@ describe("CitationSidebar 引用侧栏", () => {
     expect(wrapper.findAll('[data-testid="citation-entry"]')).toHaveLength(2);
   });
 });
+
+
+describe("审查批 F", () => {
+  test("#1：重复 n（跨域合并）→ 定位首个匹配且高亮唯一", async () => {
+    const refs = [
+      ref({ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "政策甲" }),
+      ref({ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "政策乙" }),
+    ];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1]。" } });
+    const wraps = wrapper.findAll("[data-testid=citation-entry-wrap]");
+    expect(wraps).toHaveLength(2);
+    const spy = vi.fn();
+    (wraps[0].element as HTMLElement).scrollIntoView = spy;
+    (wrapper.vm as unknown as { locate: (n: number) => void }).locate(1);
+    await wrapper.vm.$nextTick();
+    expect(spy).toHaveBeenCalled(); // 定位第一个 n=1（域A 优先）
+    expect(wraps[0].classes()).toContain("ring-2");
+    expect(wraps[1].classes()).not.toContain("ring-2"); // 高亮唯一，不双亮
+  });
+});

@@ -62,11 +62,11 @@ describe("CitationMarkdown 组件", () => {
     expect(wrapper.emitted("citation-locate")![1]).toEqual([{ n: 2 }]);
   });
 
-  test("正文非引用 [数字] 不被误判为引用角标", () => {
+  test("口径统一（#6）：正文 [数字] 全部识别（与后端一致，超范围由 guard 判坏）", () => {
     const wrapper = mount(CitationMarkdown, {
       props: { text: "本政策自[2025]年1月起施行；提取周期为[1]月至[3]月。" },
     });
-    expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(0);
+    expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(3); // [2025]/[1]/[3]
   });
 
   test("markdown 子集渲染：标题/分点/加粗/段落", () => {
@@ -131,4 +131,14 @@ describe("审查批 D 回归", () => {
     expect(wrapper.find(".citation-markdown").classes()).toContain("font-medium");
   });
 });
+});
+
+describe("审查批 F", () => {
+  test("#5：中文折行段落不插半角空格（不篡改原文）", () => {
+    expect(parseBlocks("line1\nline2")).toEqual([{ type: "p", text: "line1line2" }]);
+  });
+  test("#5：换行拆开的 [n] 不被静默丢失", () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "see [1" + String.fromCharCode(10) + "]." } });
+    expect(wrapper.findAll("[data-testid=citation-badge]")).toHaveLength(1);
+  });
 });

@@ -8,7 +8,7 @@
  * yellow/amber」）→ 官方链接/链接不可用态。
  * 时效角标复用 ValidityBadge（001 契约 §5 文案与语义）。
  */
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import ValidityBadge from "./ValidityBadge.vue";
 import type { CitationRef } from "../lib/citation-guard";
 
@@ -20,6 +20,13 @@ const COLLAPSE_BACK = 100;
 const COLLAPSE_THRESHOLD = 240;
 
 const expanded = ref(false);
+// 审查 #10：条目变化（跨轮同 key 复用实例）时重置展开态，不跨轮泄漏
+watch(
+  () => props.entry,
+  () => {
+    expanded.value = false;
+  },
+);
 const excerptText = computed(() => props.entry.excerpt ?? "");
 const collapsible = computed(() => excerptText.value.length > COLLAPSE_THRESHOLD);
 const displayText = computed(() => {
