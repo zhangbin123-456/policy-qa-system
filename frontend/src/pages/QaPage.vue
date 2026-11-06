@@ -30,8 +30,18 @@ const answerText = ref("");
 const degraded = ref(false);
 const sidebarRef = ref<InstanceType<typeof CitationSidebar> | null>(null);
 
-/** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2） */
-function onLocate({ n }: { n: number }): void {
+/** 审查 #3：每轮最终引用快照（msg_index → 该轮 refs+答案）——点击历史轮 [n] 时切侧栏 */
+const turns = new Map<number, { refs: CitationRef[]; answer_text: string }>();
+
+/** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2）
+ *  历史轮点击：先把侧栏切到该轮引用快照再定位（审查 #3，防误定位最新轮） */
+async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Promise<void> {
+  const turn = turns.get(msg_index);
+  if (turn) {
+    refs.value = turn.refs;
+    answerText.value = turn.answer_text;
+    await sidebarRef.value?.$nextTick?.();
+  }
   sidebarRef.value?.locate(n);
 }
 </script>
@@ -50,8 +60,9 @@ function onLocate({ n }: { n: number }): void {
       <main class="lg:col-span-8">
         <ChatStream
           :initial-question="initialQuestion"
+          :interactive="!degraded"
           @citations="(r) => { refs = r; answerText = ''; }"
-          @answer-finalized="(p) => { refs = p.refs; answerText = p.answer_text; }"
+          @answer-finalized="(p) => { refs = p.refs; answerText = p.answer_text; turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text }); }"
           @citation-locate="onLocate"
           @degrade-state="(d) => (degraded = d)"
         />

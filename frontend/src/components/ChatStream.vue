@@ -17,7 +17,7 @@
  */
 import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import CitationMarkdown from "./CitationMarkdown";
-import { checkCitations, type CitationRef } from "../lib/citation-guard";
+import { checkCitations, extractMarks, type CitationRef } from "../lib/citation-guard";
 import {
   injectionMode,
   isInjectionEnabled,
@@ -25,15 +25,23 @@ import {
 } from "../lib/citation-inject";
 
 /** 契约 §1a：?q= 入口参数——挂载后自动填入并提交（等价手输提交） */
-const props = defineProps<{ initialQuestion?: string }>();
+const props = withDefaults(
+  defineProps<{
+  initialQuestion?: string;
+  /** 审查 #12：degrade 等无侧栏场景为 false——历史答案 [n] 降级不可点 */
+  interactive?: boolean;
+  }>(),
+  { interactive: true }, // Vue 对未传 Boolean prop 默认 false，必须显式默认 true
+);
 
 const emit = defineEmits<{
   /** citations 事件 refs（003 侧栏数据源；含注入变换） */
   citations: [refs: CitationRef[]];
-  /** 流完成 + 打字机排空后的最终 { refs, answer_text }（侧栏 guard 校验输入） */
-  "answer-finalized": [payload: { refs: CitationRef[]; answer_text: string }];
-  /** 答案 [n] 点击 → 侧栏定位（契约 §2） */
-  "citation-locate": [payload: { n: number }];
+  /** 流完成 + 打字机排空后的最终 { refs, answer_text, msg_index }
+   *  msg_index=该轮 assistant 消息在 messages 中的索引（审查 #3 历史轮定位） */
+  "answer-finalized": [payload: { refs: CitationRef[]; answer_text: string; msg_index: number }];
+  /** 答案 [n] 点击 → 侧栏定位（契约 §2；msg_index 区分多轮，审查 #3） */
+  "citation-locate": [payload: { n: number; msg_index: number }];
   /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
   "degrade-state": [degraded: boolean];
 }>();
@@ -97,6 +105,10 @@ function finalizeTyping(): void {
     timer = null;
   }
   syncLastText();
+  typingActive.value = false;
+  // 审查 #3：被打断轮也要 finalize（QaPage turns 快照依赖它；
+  // 此时 send() 尚未置 streaming=true，maybeFinalize 门禁放行）
+  maybeFinalize();
 }
 
 function scheduleTick(): void {
@@ -121,19 +133,23 @@ function scheduleTick(): void {
   }, TICK_MS);
 }
 
-/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text }
- *  审查 #10：纯透传——注入已在事件入口变换 SSE 流，msg.text/refs 本身就是
- *  注入后形态，渲染与 guard 输入不再分叉 */
-function emitAnswerFinalized(): void {
-  const last = messages.value[messages.value.length - 1];
-  if (!last || last.role !== "assistant") return;
-  emit("answer-finalized", { refs: refs.value, answer_text: last.text });
-}
-
 /** 审查 #2/#7/#9：finalize 发射门禁——流未结束（streaming）或打字机在跑或
  *  pending 未排空时不发（真实 LLM 分块流会中途反复排空，半截答案+空 refs 会
  *  触发假警示）；error 流不 finalize（缺引用 ≠ 生成中断）；done 后由 finally
  *  兜底保证恰好一次发射（打字机比流快的场景）。 */
+/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text, msg_index }
+ *  审查 #10：纯透传——注入已在事件入口变换 SSE 流；
+ *  msg_index=该轮 assistant 消息索引（审查 #3 历史轮定位） */
+function emitAnswerFinalized(): void {
+  const last = messages.value[messages.value.length - 1];
+  if (!last || last.role !== "assistant") return;
+  emit("answer-finalized", {
+    refs: refs.value,
+    answer_text: last.text,
+    msg_index: messages.value.length - 1,
+  });
+}
+
 function maybeFinalize(): void {
   if (streaming.value || typingActive.value || pending.length > 0) return;
   if (errorMsg.value) return;
@@ -179,10 +195,14 @@ function handleEvent(ev: Record<string, unknown>): void {
         pushDelta(String(ev.text ?? ""));
       }
       break;
-    case "citations":
-      refs.value = (ev.refs as CitationRef[]) ?? [];
-      // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
-      if (injectEnabled.value && injectMode.value === "no_marks") refs.value = [];
+    case "citations": {
+      const incoming = (ev.refs as CitationRef[]) ?? [];
+      if (injectEnabled.value && injectMode.value === "no_marks") {
+        refs.value = []; // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
+      } else {
+        // 审查 #1：turn 内合并（002 跨域每域独立 citations，覆盖会丢第一域）
+        refs.value = [...refs.value, ...incoming];
+      }
       // 注入 out_of_bounds：越界标记进打字机（答案区可见 [n+1]，AC-F2-02 画面）
       if (injectEnabled.value && injectMode.value === "out_of_bounds") {
         pushDelta(` [${refs.value.length + 1}]`);
@@ -196,6 +216,7 @@ function handleEvent(ev: Record<string, unknown>): void {
       // 审查 #9 双保险：批次分离场景（打字机已排空）下立即补 finalize
       maybeFinalize();
       break;
+    }
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
       break;
@@ -302,8 +323,8 @@ async function send(): Promise<void> {
           <CitationMarkdown
             v-else
             :text="msg.text"
-            :bad-refs="badRefsOf(msg)"
-            @citation-locate="(p) => emit('citation-locate', p)"
+            :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
+            @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
           />
         </div>
       </template>

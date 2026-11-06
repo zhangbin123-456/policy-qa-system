@@ -262,6 +262,89 @@ describe("QaPage 问答页", () => {
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
 
+  test("审查 #3 回归：点击历史轮答案 [n] → 侧栏切到该轮引用并定位（不误定位最新轮）", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "结论 [1]" },
+            { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "公积金提取办法细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }] },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "答案 [1]" },
+            { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "医保报销办法", clause: "第三条", excerpt: "住院报销起付线为八百元……", validity_status: "现行有效", source_url: "https://example.com/yibao" }] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    // 第一轮（?q= 自动提交）
+    await waitFor(() => wrapper.text().includes("公积金提取办法细则"));
+    // 手动发第二轮
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("住院报销起付线是多少");
+    await wrapper.find('[data-testid="qa-send"]').trigger("click");
+    await waitFor(() => wrapper.text().includes("医保报销办法"));
+    await waitFor(() => wrapper.findAll('[data-testid="citation-badge"]').length === 2);
+    // 两个角标：[0]=第一轮（公积金），[1]=第二轮（医保）
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges).toHaveLength(2);
+    // 点第一轮 [1] → 侧栏应切换到第一轮条目（公积金标题）并高亮
+    const wrap = wrapper.find('[data-testid="citation-entry-wrap"]');
+    await badges[0].trigger("click");
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.text()).toContain("公积金提取办法细则");
+    const wrapAfter = wrapper.find('[data-testid="citation-entry-wrap"]');
+    expect(wrapAfter.classes()).toContain("ring-2");
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("审查 #12 回归：degrade 后历史答案 [n] 角标降级不可点（无死端 affordance）", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "结论 [1]" },
+            { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "公积金提取办法细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }] },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "degrade", message: "服务暂时不可用", cards: [] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.findAll('[data-testid="citation-badge"]').length === 1);
+    // 发第二问（degrade 流）
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("问题二");
+    await wrapper.find('[data-testid="qa-send"]').trigger("click");
+    await waitFor(() => wrapper.text().includes("服务暂时不可用"));
+    // 侧栏已卸载 + 历史 [n] 角标全部降级为纯文本（不可点）
+    expect(wrapper.findComponent({ name: "CitationSidebar" }).exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(0);
+    expect(wrapper.text()).toContain("[1]"); // 文本仍在，只是不可点
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
   test("审查 C-1 回归：追问第二轮 citations 到达 → 旧 answerText 清空，无误判警示", async () => {
     // 第一轮：citations [1] + 答案"结论 [1]" → answer-finalized 填 answerText
     // 第二轮：citations 到达（answer-finalized 前）→ 侧栏必须无「部分引用校验失败」

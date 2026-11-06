@@ -325,9 +325,11 @@ describe("ChatStream 事件渲染与打字机", () => {
     const badges = wrapper.findAll('[data-testid="citation-badge"]');
     expect(badges.map((b) => b.text())).toEqual(["[1]", "[2]"]);
     expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toContain("[3]");
-    // 点击好标记照常发定位事件
+    // 点击好标记照常发定位事件（审查 #3：载荷含 msg_index）
     await badges[0].trigger("click");
-    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+    const locate = wrapper.emitted("citation-locate")!;
+    expect(locate[0][0].n).toBe(1);
+    expect(locate[0][0].msg_index).toBe(1); // messages: [user0, assistant1]
   });
 
   test("审查批 A 回归：流未结束时打字机中途排空 → 不发射 answer-finalized；done 后发射一次", async () => {
@@ -402,11 +404,41 @@ describe("ChatStream 事件渲染与打字机", () => {
     // 打字机未排空即发第二问（第二问流挂起 100ms，残留 tick 期间无新 delta）
     await ask(wrapper, "问题二");
     await sleep(100); // 残留 tick 窗口（若 timer 未清：空载荷 finalize 会出现）
-    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+    // 审查 #3 修复：被打断轮在 finalizeTyping 里发射非空 finalize（turns 快照）；
+    // 断言：无空载荷（残留 tick 的特征），且 Q1 finalize 载荷完整
+    for (const [p] of wrapper.emitted("answer-finalized")!) {
+      expect(p.answer_text.length).toBeGreaterThan(0);
+    }
     resolveSlow();
-    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
     const [payload] = wrapper.emitted("answer-finalized")![0];
-    expect(payload.answer_text).toBe("第二条");
+    const finals = wrapper.emitted("answer-finalized")!;
+    // 审查 #3：被打断的 Q1 在 finalizeTyping 发射（非空），末次为 Q2
+    expect(finals[0][0].answer_text).toBe(LONG);
+    expect(finals[finals.length - 1][0].answer_text).toBe("第二条");
+  });
+
+  test("审查 #1 回归：跨域两次 citations 事件 → turn 内合并（第一域 refs 不丢）", async () => {
+    const refsA = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文A", validity_status: "现行有效", source_url: "https://x" }];
+    const refsB = [{ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "报销办法", clause: "第三条", excerpt: "原文B", validity_status: "现行有效", source_url: "https://y" }];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "公积金 [1]" },
+      { type: "citations", refs: refsA },
+      { type: "delta", text: "医保 [1]" },
+      { type: "citations", refs: refsB },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    const cites = wrapper.emitted("citations")!;
+    const last = cites[cites.length - 1][0];
+    expect(last).toHaveLength(2); // 合并两组（002 跨域每域独立 citations）
+    expect(last[0].title).toBe("提取办法");
+    expect(last[1].title).toBe("报销办法");
+    // answer-finalized 的 refs 同为合并结果
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.refs).toHaveLength(2);
   });
 
   test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {

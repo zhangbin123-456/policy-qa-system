@@ -142,8 +142,8 @@ onBeforeUnmount(() => {
         <span class="font-mono text-xs text-slate-500">{{ g.doc_no }}</span>
       </header>
       <div
-        v-for="r in g.refs"
-        :key="r.n"
+        v-for="(r, idx) in g.refs"
+        :key="`${g.doc_no}-${r.n}-${idx}`"
         data-testid="citation-entry-wrap"
         :ref="(el) => setEntryEl(r.n, el)"
         :class="highlighted === r.n ? 'rounded-xl ring-2 ring-sky-600' : ''"
