@@ -323,6 +323,85 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
   });
 
+  test("审查批 A 回归：流未结束时打字机中途排空 → 不发射 answer-finalized；done 后发射一次", async () => {
+    // 慢流：delta 分两批到达，第一批 2 字（排空 ~30ms）后隔 250ms 再第二批
+    // （真实 LLM 分块间隔 > 打字机排空速度 → 中途排空）
+    const enc = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream({
+      start(c) {
+        controller = c;
+        controller.enqueue(enc.encode('data: {"type":"start","session_id":"s"}\n\n'));
+        controller.enqueue(enc.encode('data: {"type":"delta","text":"结论"}\n\n'));
+        setTimeout(() => {
+          controller.enqueue(enc.encode('data: {"type":"delta","text":" [1]"}\n\n'));
+          controller.enqueue(enc.encode('data: {"type":"citations","refs":[{ "n": 1, "policy_doc_no": "郑政〔2025〕14号", "title": "提取办法", "clause": "第五条", "excerpt": "原文", "validity_status": "现行有效", "source_url": "https://x" }]}\n\n'));
+          controller.enqueue(enc.encode('data: {"type":"done","latency_ms":1}\n\n'));
+          controller.close();
+        }, 250);
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(stream, { status: 200 })));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题");
+    // 中途排空后（streaming 未结束）：无 finalize
+    await sleep(120);
+    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+    // done + 排空后：恰好一次
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.answer_text).toBe("结论 [1]");
+    expect(payload.refs).toHaveLength(1);
+  });
+
+  test("审查批 A 回归：error 流 → 不发射 answer-finalized（不误挂缺引用警示）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论" },
+      { type: "error", message: "生成中断，请重试" },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await sleep(200); // 排空窗口
+    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+  });
+
+  test("审查批 A 回归：残留打字机 timer 被清——新一问不再收到空 finalize", async () => {
+    const LONG = "第一条答案很长很长很长很长很长很长";
+    let call = 0;
+    let resolveSlow: (v: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      if (call === 1) {
+        return sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: LONG },
+          { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }] },
+          { type: "done", latency_ms: 1 },
+        ]);
+      }
+      // 第二问：流挂起（真实 LLM 分块间隔 > 15ms）→ 残留 tick 会走 else 分支
+      return new Promise<Response>((r) => {
+        resolveSlow = () => r(sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: "第二条" },
+          { type: "citations", refs: [] },
+          { type: "done", latency_ms: 1 },
+        ]));
+      });
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    // 打字机未排空即发第二问（第二问流挂起 100ms，残留 tick 期间无新 delta）
+    await ask(wrapper, "问题二");
+    await sleep(100); // 残留 tick 窗口（若 timer 未清：空载荷 finalize 会出现）
+    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+    resolveSlow();
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.answer_text).toBe("第二条");
+  });
+
   test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {
     // 第一条答案长（打字机慢），流结束后立即问第二条
     const LONG = "第一条答案很长很长很长很长很长很长";

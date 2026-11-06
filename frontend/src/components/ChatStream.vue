@@ -87,10 +87,16 @@ function syncLastText(): void {
   if (last && last.role === "assistant") last.text = typingShown.value;
 }
 
-/** 审查 M-4：新发送前把上一条剩余 pending 一次性并入（答案完整不丢） */
+/** 审查 M-4：新发送前把上一条剩余 pending 一次性并入（答案完整不丢）
+ *  审查 #5：同时清掉已排期的打字机 timer——残留 tick 会对新一问的空消息
+ *  走 else 分支发射空 finalize，冲掉侧栏 */
 function finalizeTyping(): void {
   typingShown.value += pending.join("");
   pending.length = 0;
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
   syncLastText();
 }
 
@@ -105,13 +111,13 @@ function scheduleTick(): void {
       } else {
         typingActive.value = false;
         syncLastText();
-        emitAnswerFinalized();
+        maybeFinalize();
       }
     } else {
       timer = null;
       typingActive.value = false;
       syncLastText();
-      emitAnswerFinalized();
+      maybeFinalize();
     }
   }, TICK_MS);
 }
@@ -129,6 +135,16 @@ function emitAnswerFinalized(): void {
     }
   }
   emit("answer-finalized", { refs: refs.value, answer_text: text });
+}
+
+/** 审查 #2/#7/#9：finalize 发射门禁——流未结束（streaming）或打字机在跑或
+ *  pending 未排空时不发（真实 LLM 分块流会中途反复排空，半截答案+空 refs 会
+ *  触发假警示）；error 流不 finalize（缺引用 ≠ 生成中断）；done 后由 finally
+ *  兜底保证恰好一次发射（打字机比流快的场景）。 */
+function maybeFinalize(): void {
+  if (streaming.value || typingActive.value || pending.length > 0) return;
+  if (errorMsg.value) return;
+  emitAnswerFinalized();
 }
 
 /** T007（FR-004）：消息级 guard——坏引用序号用于 [n] 降级渲染（不点击化） */
@@ -174,6 +190,8 @@ function handleEvent(ev: Record<string, unknown>): void {
         if (last && last.role === "assistant") last.refs = refs.value;
       }
       emit("citations", refs.value);
+      // 审查 #9 双保险：批次分离场景（打字机已排空）下立即补 finalize
+      maybeFinalize();
       break;
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
@@ -247,6 +265,9 @@ async function send(): Promise<void> {
   } finally {
     // 剩余 pending 继续走打字机（不 flush）；消息文本由 syncLastText 收口
     streaming.value = false;
+    // 审查 #9：打字机比流快的场景——done 时 pending 已排空则立即 finalize
+    // （正常场景由排空出口发射；此处兜底保证恰好一次）
+    maybeFinalize();
   }
 }
 </script>
