@@ -18,12 +18,13 @@ export type InlineNode =
   | { type: "bold"; text: string }
   | { type: "cite"; n: number };
 
-export function parseInline(text: string): InlineNode[] {
+export function parseInline(text: string, badRefs: number[] = []): InlineNode[] {
   interface Span {
     start: number;
     end: number;
     node: InlineNode;
   }
+  const bad = new Set(badRefs);
   const spans: Span[] = [];
   for (const m of text.matchAll(/\*\*([^*]+)\*\*/g)) {
     const start = m.index ?? 0;
@@ -32,6 +33,8 @@ export function parseInline(text: string): InlineNode[] {
   for (const mk of findCitationMarks(text)) {
     // bold 内不点击化（宁可少标）
     if (spans.some((s) => mk.index >= s.start && mk.end <= s.end)) continue;
+    // T007（FR-004）：坏标记不渲染为引用角标——降级为纯文本，保留答案原文
+    if (bad.has(mk.n)) continue;
     spans.push({ start: mk.index, end: mk.end, node: { type: "cite", n: mk.n } });
   }
   spans.sort((a, b) => a.start - b.start);
@@ -122,13 +125,15 @@ export default defineComponent({
   name: "CitationMarkdown",
   props: {
     text: { type: String, required: true },
+    /** T007（FR-004）：坏引用序号——对应 [n] 不渲染为引用角标（降级纯文本） */
+    badRefs: { type: Array as () => number[], default: () => [] },
   },
   emits: ["citation-locate"],
   setup(props, { emit }) {
     const blocks = computed(() => parseBlocks(props.text));
 
     const renderInline = (text: string) =>
-      parseInline(text).map((n) => {
+      parseInline(text, props.badRefs).map((n) => {
         if (n.type === "text") return n.text;
         if (n.type === "bold") return h("strong", { class: "font-bold text-slate-900" }, n.text);
         return h(

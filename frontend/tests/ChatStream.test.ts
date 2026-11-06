@@ -301,6 +301,28 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
   });
 
+  test("T007：答案含 [3] 但 refs 仅 2 条 → 渲染后 [1][2] 可点、[3] 降级纯文本（AC-F2-02）", async () => {
+    const refs = [
+      { n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文一", validity_status: "现行有效", source_url: "https://x" },
+      { n: 2, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第六条", excerpt: "原文二", validity_status: "现行有效", source_url: "https://x" },
+    ];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论 [1][2]，详见 [3]。" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    // 打字机排空 → CitationMarkdown 渲染
+    await waitFor(() => wrapper.findAll('[data-testid="citation-badge"]').length === 2);
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges.map((b) => b.text())).toEqual(["[1]", "[2]"]);
+    expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toContain("[3]");
+    // 点击好标记照常发定位事件
+    await badges[0].trigger("click");
+    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+  });
+
   test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {
     // 第一条答案长（打字机慢），流结束后立即问第二条
     const LONG = "第一条答案很长很长很长很长很长很长";

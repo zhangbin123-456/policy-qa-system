@@ -17,7 +17,7 @@
  */
 import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import CitationMarkdown from "./CitationMarkdown";
-import { type CitationRef } from "../lib/citation-guard";
+import { checkCitations, type CitationRef } from "../lib/citation-guard";
 import {
   injectionMode,
   isInjectionEnabled,
@@ -53,6 +53,8 @@ interface PolicyValidityCard {
 interface Msg {
   role: "user" | "assistant";
   text: string;
+  /** assistant 消息的引用快照（003 T007：citations 到达时绑定，多轮各答各用） */
+  refs: CitationRef[];
 }
 
 const TICK_MS = 15;
@@ -129,6 +131,11 @@ function emitAnswerFinalized(): void {
   emit("answer-finalized", { refs: refs.value, answer_text: text });
 }
 
+/** T007（FR-004）：消息级 guard——坏引用序号用于 [n] 降级渲染（不点击化） */
+function badRefsOf(msg: Msg): number[] {
+  return checkCitations({ refs: msg.refs, answer_text: msg.text }).bad_refs;
+}
+
 function pushDelta(text: string): void {
   pending.push(...Array.from(text));
   typingActive.value = true;
@@ -161,6 +168,11 @@ function handleEvent(ev: Record<string, unknown>): void {
       refs.value = (ev.refs as CitationRef[]) ?? [];
       // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
       if (injectEnabled.value && injectMode.value === "no_marks") refs.value = [];
+      // T007：refs 快照绑定到当前 assistant 消息（多轮各答各用，不串）
+      {
+        const last = messages.value[messages.value.length - 1];
+        if (last && last.role === "assistant") last.refs = refs.value;
+      }
       emit("citations", refs.value);
       break;
     case "disclaimer":
@@ -200,8 +212,8 @@ async function send(): Promise<void> {
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
-  messages.value.push({ role: "user", text: q });
-  messages.value.push({ role: "assistant", text: "" });
+  messages.value.push({ role: "user", text: q, refs: [] });
+  messages.value.push({ role: "assistant", text: "", refs: [] });
   input.value = "";
 
   try {
@@ -265,6 +277,7 @@ async function send(): Promise<void> {
           <CitationMarkdown
             v-else
             :text="msg.text"
+            :bad-refs="badRefsOf(msg)"
             @citation-locate="(p) => emit('citation-locate', p)"
           />
         </div>

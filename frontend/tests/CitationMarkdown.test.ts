@@ -86,4 +86,17 @@ describe("CitationMarkdown 组件", () => {
     const wrapper = mount(CitationMarkdown, { props: { text: "第一条[1]\n第二条[2]。" } });
     expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(2);
   });
+
+  test("T007：badRefs 中的 [n] 降级为纯文本不点击化；好标记照常（FR-004）", async () => {
+    const wrapper = mount(CitationMarkdown, {
+      props: { text: "可以提取 [1]。详见 [3]。", badRefs: [3] },
+    });
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].text()).toBe("[1]");
+    // [3] 保留在文本中（不删答案内容），但不作为引用角标渲染
+    expect(wrapper.text()).toContain("[3]");
+    await badges[0].trigger("click");
+    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+  });
 });
