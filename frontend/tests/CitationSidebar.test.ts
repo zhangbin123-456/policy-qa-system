@@ -83,6 +83,9 @@ describe("CitationSidebar 引用侧栏", () => {
 
     expect(scrollSpy).toHaveBeenCalled();
     expect(wraps[1].classes()).toContain("ring-2");
+    // 审查 #11：locate 自动展开移动抽屉（桌面 md:translate-y-0 无副作用）
+    expect(wrapper.find("[data-testid=citation-sidebar]").classes()).toContain("translate-y-0");
+    expect(wrapper.find("[data-testid=citation-drawer-mask]").exists()).toBe(true);
     // 1.8s 后高亮消失
     await vi.advanceTimersByTimeAsync(1800);
     expect(wraps[1].classes()).not.toContain("ring-2");

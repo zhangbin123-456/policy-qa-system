@@ -15,7 +15,7 @@ import CitationEntry from "./CitationEntry.vue";
 import { checkCitations, type CitationRef } from "../lib/citation-guard";
 
 const props = defineProps<{ refs: CitationRef[]; answer_text: string }>();
-defineEmits<{ "citation-click": [payload: { n: number }] }>();
+
 
 const guard = computed(() => checkCitations({ refs: props.refs, answer_text: props.answer_text }));
 
@@ -56,6 +56,7 @@ function setEntryEl(n: number, el: unknown): void {
 function locate(n: number): void {
   const el = entryEls.get(n);
   if (!el) return;
+  open.value = true; // 审查 #11：移动端抽屉关闭态点击 [n] 也要展开（桌面无副作用）
   el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   highlighted.value = n;
   if (highlightTimer !== null) clearTimeout(highlightTimer);

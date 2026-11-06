@@ -79,4 +79,11 @@ describe("CitationEntry 单条目卡片", () => {
     const wrapper = mount(CitationEntry, { props: { entry: entry({ clause: null }) } });
     expect(wrapper.find('[data-testid="citation-clause"]').exists()).toBe(false);
   });
+
+
+  test("审查 #15：excerpt 为 null → 不渲染空金黄框", () => {
+    const wrapper = mount(CitationEntry, { props: { entry: entry({ excerpt: null }) } });
+    expect(wrapper.find("[data-testid=citation-excerpt]").exists()).toBe(false);
+    expect(wrapper.text()).toContain("郑州住房公积金提取管理办法实施细则");
+  });
 });

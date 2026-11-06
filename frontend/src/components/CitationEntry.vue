@@ -67,7 +67,7 @@ const displayText = computed(() => {
     </div>
 
     <!-- 原文节录（命中高亮：amber 浅黄，§CitationDrawer） -->
-    <div class="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
+    <div v-if="excerptText" class="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
       <p
         data-testid="citation-excerpt"
         class="font-mono text-[13px] leading-relaxed text-slate-700"
