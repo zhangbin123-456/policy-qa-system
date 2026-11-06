@@ -21,3 +21,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+
+# ===== 真栈编排运行产物 =====
+.devstack/
