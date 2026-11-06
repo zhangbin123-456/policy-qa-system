@@ -51,12 +51,13 @@ afterEach(() => {
 });
 
 describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
-  test("渲染结论先行块（蓝色左边线）+ 分点合成区 + 免责声明层", () => {
+  test("渲染结论先行块（蓝色左边线）+ 免责声明层；分点合成区占位已移除（003 侧栏取代）", () => {
     const wrapper = mountWith([]);
     const conclusion = wrapper.find('[data-testid="qa-conclusion"]');
     expect(conclusion.exists()).toBe(true);
     expect(conclusion.classes()).toContain("border-l-4");
-    expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(true);
+    // T006：002 的引用来源占位块移除，引用清单归 003 侧栏（QaPage 组装）
+    expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(false);
     const disclaimer = wrapper.find('[data-testid="qa-disclaimer"]');
     expect(disclaimer.exists()).toBe(true);
     expect(disclaimer.text()).toContain(
@@ -128,22 +129,79 @@ describe("ChatStream 事件渲染与打字机", () => {
     );
   });
 
-  test("citations 事件 → 引用清单渲染（n/文号/条款/时效）", async () => {
+  test("citations 事件 → emit citations（refs 载荷透传给 QaPage 侧栏，T006）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
     const wrapper = mountWith([
       { type: "start", session_id: "s" },
       { type: "delta", text: "结论 [1]" },
-      {
-        type: "citations",
-        refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }],
-      },
+      { type: "citations", refs },
       { type: "done", latency_ms: 1 },
     ]);
     await ask(wrapper, "问题");
-    await waitFor(() => wrapper.find('[data-testid="qa-breakdown"]').text().includes("郑政〔2025〕14号"));
-    const breakdown = wrapper.find('[data-testid="qa-breakdown"]').text();
-    expect(breakdown).toContain("郑政〔2025〕14号");
-    expect(breakdown).toContain("第五条");
-    expect(breakdown).toContain("现行有效");
+    expect(wrapper.emitted("citations")).toEqual([[refs]]);
+  });
+
+  test("流完成 + 打字机排空 → emit answer-finalized { refs, answer_text }（T006）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论 [1]" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.refs).toEqual(refs);
+    expect(payload.answer_text).toBe("结论 [1]");
+  });
+
+  test("T001 注入 out_of_bounds：answer-finalized 文本补越界标记（AC-F2-02 样例）", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?inject_citation=out_of_bounds" },
+      writable: true,
+    });
+    try {
+      const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+      const wrapper = mountWith([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]);
+      await ask(wrapper, "问题");
+      await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+      const [payload] = wrapper.emitted("answer-finalized")![0];
+      expect(payload.refs).toHaveLength(1);
+      expect(payload.answer_text).toBe("结论 [1] [2]");
+    } finally {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    }
+  });
+
+  test("T001 注入 no_marks：refs 置空 + 文本剥全部 [n]（缺引用样例）", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?inject_citation=no_marks" },
+      writable: true,
+    });
+    try {
+      const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+      const wrapper = mountWith([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]);
+      await ask(wrapper, "问题");
+      await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+      const [payload] = wrapper.emitted("answer-finalized")![0];
+      expect(payload.refs).toEqual([]);
+      expect(payload.answer_text).toBe("结论 ");
+    } finally {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    }
   });
 
   test("disclaimer 事件 → 免责层显示提示文案", async () => {
@@ -178,6 +236,10 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(card.text()).toContain("郑政〔2025〕14号");
     // 降级流无生成文字
     expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toBe("");
+    // T006：degrade-state 通知 QaPage 隐藏引用侧栏（001 契约 §4 卡片自带条目）
+    // send() 先发 false，degrade 事件再发 true → 末次调用为 [true]
+    const ds = wrapper.emitted("degrade-state");
+    expect(ds?.[ds.length - 1]).toEqual([true]);
   });
 
   test("域外拒答：拒答文案渲染为结论区文本", async () => {

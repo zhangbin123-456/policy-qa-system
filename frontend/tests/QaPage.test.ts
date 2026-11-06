@@ -29,7 +29,7 @@ function sse(events: Record<string, unknown>[]): Response {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("QaPage 问答页", () => {
-  test("页面结构：标题 + 对话流（ChatStream）+ 引用侧栏占位", () => {
+  test("页面结构：标题 + 对话流（ChatStream）+ 引用侧栏（CitationSidebar）", () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse([])));
     const wrapper = mount(QaPage);
     expect(wrapper.text()).toContain("郑州政策问答");
@@ -37,6 +37,7 @@ describe("QaPage 问答页", () => {
     const rail = wrapper.find('[data-testid="qa-citation-rail"]');
     expect(rail.exists()).toBe(true);
     expect(rail.text()).toContain("引用侧栏");
+    expect(wrapper.findComponent({ name: "CitationSidebar" }).exists()).toBe(true);
   });
 
   test("?q= 入口参数：自动填入并提交（契约 §1a）", async () => {
@@ -87,6 +88,77 @@ describe("QaPage 问答页", () => {
     });
     const wrapper = mount(QaPage);
     await waitFor(() => wrapper.text().includes("以下回答仅供参考"));
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("T006：002 流完成后侧栏自动出现引用条目（citations 事件驱动，done 前）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }];
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("郑州住房公积金提取管理办法实施细则"));
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.exists()).toBe(true);
+    expect(sidebar.text()).toContain("郑公积金〔2023〕18号");
+    expect(sidebar.text()).toContain("现行有效");
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("T006：degrade 场景不渲染侧栏（001 契约 §4 卡片自带条目）", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "degrade", message: "服务暂时不可用", cards: [] },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("服务暂时不可用"));
+    expect(wrapper.findComponent({ name: "CitationSidebar" }).exists()).toBe(false);
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("T006：点击答案 [n] → 侧栏定位到对应条目并高亮（FR-002 全链路）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }];
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    // 打字机排空 → CitationMarkdown 渲染 → [n] 角标可点
+    await waitFor(() => wrapper.findAll('[data-testid="citation-badge"]').length > 0);
+    const wrap = wrapper.find('[data-testid="citation-entry-wrap"]');
+    const scrollSpy = vi.fn();
+    (wrap.element as HTMLElement).scrollIntoView = scrollSpy;
+    await wrapper.find('[data-testid="citation-badge"]').trigger("click");
+    await flushPromises();
+    expect(scrollSpy).toHaveBeenCalled();
+    expect(wrap.classes()).toContain("ring-2");
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
 });

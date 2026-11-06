@@ -4,28 +4,40 @@
  *
  * 三层容器（DESIGN.md §StreamingQAStream，常驻可见）：
  * - 结论先行块：bold card + 机构蓝左侧线（border-l-4 border-l-blue-700）
- * - 分点合成区：citations 引用清单（003 前占位展示）
+ *   流完成后由 CitationMarkdown 渲染结构化答案（003 T006 接入）
  * - 底部免责声明层：Slate-500 muted + 固定站点免责（DESIGN.md 原文）
  *
  * 打字机渲染：delta 按码点逐字显示（Array.from 防半字乱码），
  * 流结束后剩余字符继续走打字机（不做一次性 flush）。
+ * 显示源切换由 typingActive 驱动（LEARNINGS：流结束 ≠ 打字机排空）。
  * 事件消费：契约 §2 全事件序列（start/delta/citations/disclaimer/done/degrade/error）。
+ *
+ * 003 集成（T006）：citations / answer-finalized / citation-locate / degrade-state
+ * 事件向上抛出，由 QaPage 组装 CitationSidebar。
  */
-import { ref, onBeforeUnmount, onMounted } from "vue";
+import { computed, ref, onBeforeUnmount, onMounted } from "vue";
+import CitationMarkdown from "./CitationMarkdown";
+import { type CitationRef } from "../lib/citation-guard";
+import {
+  injectionMode,
+  isInjectionEnabled,
+  injectOutOfBoundsText,
+  stripCitationMarks,
+} from "../lib/citation-inject";
 
 /** 契约 §1a：?q= 入口参数——挂载后自动填入并提交（等价手输提交） */
 const props = defineProps<{ initialQuestion?: string }>();
 
-interface CitationRef {
-  n: number;
-  policy_doc_no: string;
-  /** 002 契约 v1.4（003 集成修复）：政策标题，003 条目卡片展示用 */
-  title: string;
-  clause: string | null;
-  excerpt: string | null;
-  validity_status: string;
-  source_url: string;
-}
+const emit = defineEmits<{
+  /** citations 事件 refs（003 侧栏数据源；含注入变换） */
+  citations: [refs: CitationRef[]];
+  /** 流完成 + 打字机排空后的最终 { refs, answer_text }（侧栏 guard 校验输入） */
+  "answer-finalized": [payload: { refs: CitationRef[]; answer_text: string }];
+  /** 答案 [n] 点击 → 侧栏定位（契约 §2） */
+  "citation-locate": [payload: { n: number }];
+  /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
+  "degrade-state": [degraded: boolean];
+}>();
 
 interface PolicyValidityCard {
   doc_no: string;
@@ -58,6 +70,10 @@ const errorMsg = ref<string | null>(null);
 const streaming = ref(false);
 const sessionId = ref<string | null>(null); // 组件级=页面刷新即清（FR-004）
 
+// ---- 坏引用注入开关（T001；仅 DEV，?inject_citation=out_of_bounds/no_marks） ----
+const injectEnabled = computed(() => isInjectionEnabled(window.location.search));
+const injectMode = computed(() => injectionMode(window.location.search));
+
 // ---- 打字机（码点队列，防半字乱码） ----
 const typingShown = ref("");
 const typingActive = ref(false); // 打字机进行中（流结束后剩余 pending 仍逐字渲染）
@@ -87,13 +103,30 @@ function scheduleTick(): void {
       } else {
         typingActive.value = false;
         syncLastText();
+        emitAnswerFinalized();
       }
     } else {
       timer = null;
       typingActive.value = false;
       syncLastText();
+      emitAnswerFinalized();
     }
   }, TICK_MS);
+}
+
+/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text }（含注入变换） */
+function emitAnswerFinalized(): void {
+  const last = messages.value[messages.value.length - 1];
+  if (!last || last.role !== "assistant") return;
+  let text = last.text;
+  if (injectEnabled.value) {
+    if (injectMode.value === "out_of_bounds") {
+      text = injectOutOfBoundsText(text, refs.value.length);
+    } else if (injectMode.value === "no_marks") {
+      text = stripCitationMarks(text);
+    }
+  }
+  emit("answer-finalized", { refs: refs.value, answer_text: text });
 }
 
 function pushDelta(text: string): void {
@@ -126,6 +159,9 @@ function handleEvent(ev: Record<string, unknown>): void {
       break;
     case "citations":
       refs.value = (ev.refs as CitationRef[]) ?? [];
+      // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
+      if (injectEnabled.value && injectMode.value === "no_marks") refs.value = [];
+      emit("citations", refs.value);
       break;
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
@@ -135,6 +171,7 @@ function handleEvent(ev: Record<string, unknown>): void {
         message: String(ev.message ?? ""),
         cards: (ev.cards as PolicyValidityCard[]) ?? [],
       };
+      emit("degrade-state", true);
       break;
     case "error":
       errorMsg.value = String(ev.message ?? "");
@@ -159,6 +196,7 @@ async function send(): Promise<void> {
   degrade.value = null;
   disclaimers.value = [];
   refs.value = [];
+  emit("degrade-state", false); // 新一问开始：侧栏恢复可用
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
@@ -216,9 +254,19 @@ async function send(): Promise<void> {
         <div
           v-else
           data-testid="qa-conclusion"
-          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
+          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 shadow-sm"
         >
-          {{ i === messages.length - 1 && (streaming || typingActive) ? typingShown : msg.text }}
+          <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
+               排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
+          <span
+            v-if="i === messages.length - 1 && (streaming || typingActive)"
+            class="font-semibold text-slate-900"
+          >{{ typingShown }}</span>
+          <CitationMarkdown
+            v-else
+            :text="msg.text"
+            @citation-locate="(p) => emit('citation-locate', p)"
+          />
         </div>
       </template>
       <div
@@ -228,23 +276,6 @@ async function send(): Promise<void> {
       >
         <span class="font-normal text-slate-400">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
-    </div>
-
-    <!-- 分点合成区：引用清单（003 前占位；常驻容器，DESIGN.md Middle Layer） -->
-    <div
-      data-testid="qa-breakdown"
-      class="space-y-1 rounded-xl bg-white p-4 text-sm shadow-sm"
-    >
-      <p v-if="refs.length === 0" class="text-slate-400">引用来源将在回答完成后显示</p>
-      <template v-else>
-        <p class="mb-2 font-semibold text-slate-700">引用来源</p>
-        <p v-for="r in refs" :key="r.n" class="text-slate-600">
-          <span class="font-mono text-sky-700">[{{ r.n }}]</span>
-          <span class="font-mono">{{ r.policy_doc_no }}</span>
-          <span v-if="r.clause">{{ r.clause }}</span>
-          <span class="text-emerald-700">（{{ r.validity_status }}）</span>
-        </p>
-      </template>
     </div>
 
     <!-- 降级卡片（001 契约 §4） -->
