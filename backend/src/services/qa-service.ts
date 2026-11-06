@@ -35,6 +35,8 @@ export interface RetrieverResult {
 export interface CitationRef {
   n: number;
   policy_doc_no: string;
+  /** 003 集成修复（002 契约 v1.4）：政策标题——003 FR-001 条目展示必填 */
+  title: string;
   clause: string | null;
   excerpt: string | null;
   validity_status: string;
@@ -310,6 +312,7 @@ export class QaService {
       refs: hits.map((h, i) => ({
         n: i + 1,
         policy_doc_no: h.doc_no,
+        title: h.title,
         clause: h.clause,
         excerpt: h.excerpt,
         validity_status: h.status,

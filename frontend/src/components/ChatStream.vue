@@ -4,26 +4,47 @@
  *
  * 三层容器（DESIGN.md §StreamingQAStream，常驻可见）：
  * - 结论先行块：bold card + 机构蓝左侧线（border-l-4 border-l-blue-700）
- * - 分点合成区：citations 引用清单（003 前占位展示）
+ *   流完成后由 CitationMarkdown 渲染结构化答案（003 T006 接入）
  * - 底部免责声明层：Slate-500 muted + 固定站点免责（DESIGN.md 原文）
  *
  * 打字机渲染：delta 按码点逐字显示（Array.from 防半字乱码），
  * 流结束后剩余字符继续走打字机（不做一次性 flush）。
+ * 显示源切换由 typingActive 驱动（LEARNINGS：流结束 ≠ 打字机排空）。
  * 事件消费：契约 §2 全事件序列（start/delta/citations/disclaimer/done/degrade/error）。
+ *
+ * 003 集成（T006）：citations / answer-finalized / citation-locate / degrade-state
+ * 事件向上抛出，由 QaPage 组装 CitationSidebar。
  */
-import { ref, onBeforeUnmount, onMounted } from "vue";
+import { computed, ref, onBeforeUnmount, onMounted } from "vue";
+import CitationMarkdown from "./CitationMarkdown";
+import { checkCitations, extractMarks, type CitationRef } from "../lib/citation-guard";
+import {
+  injectionMode,
+  isInjectionEnabled,
+  stripCitationMarks,
+} from "../lib/citation-inject";
 
 /** 契约 §1a：?q= 入口参数——挂载后自动填入并提交（等价手输提交） */
-const props = defineProps<{ initialQuestion?: string }>();
+const props = withDefaults(
+  defineProps<{
+  initialQuestion?: string;
+  /** 审查 #12：degrade 等无侧栏场景为 false——历史答案 [n] 降级不可点 */
+  interactive?: boolean;
+  }>(),
+  { interactive: true }, // Vue 对未传 Boolean prop 默认 false，必须显式默认 true
+);
 
-interface CitationRef {
-  n: number;
-  policy_doc_no: string;
-  clause: string | null;
-  excerpt: string | null;
-  validity_status: string;
-  source_url: string;
-}
+const emit = defineEmits<{
+  /** citations 事件 refs（003 侧栏数据源；含注入变换） */
+  citations: [refs: CitationRef[]];
+  /** 流完成 + 打字机排空后的最终 { refs, answer_text, msg_index }
+   *  msg_index=该轮 assistant 消息在 messages 中的索引（审查 #3 历史轮定位） */
+  "answer-finalized": [payload: { refs: CitationRef[]; answer_text: string; msg_index: number }];
+  /** 答案 [n] 点击 → 侧栏定位（契约 §2；msg_index 区分多轮，审查 #3） */
+  "citation-locate": [payload: { n: number; msg_index: number }];
+  /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
+  "degrade-state": [degraded: boolean];
+}>();
 
 interface PolicyValidityCard {
   doc_no: string;
@@ -39,6 +60,8 @@ interface PolicyValidityCard {
 interface Msg {
   role: "user" | "assistant";
   text: string;
+  /** assistant 消息的引用快照（003 T007：citations 到达时绑定，多轮各答各用） */
+  refs: CitationRef[];
 }
 
 const TICK_MS = 15;
@@ -56,6 +79,14 @@ const errorMsg = ref<string | null>(null);
 const streaming = ref(false);
 const sessionId = ref<string | null>(null); // 组件级=页面刷新即清（FR-004）
 
+// ---- 坏引用注入开关（T001；仅 DEV，?inject_citation=out_of_bounds/no_marks） ----
+const injectEnabled = computed(() => isInjectionEnabled(window.location.search));
+// 审查 #4：本轮是否收到过 citations 事件（拒答/无结果流为 false，侧栏不判缺引用）
+const citationsReceived = ref(false);
+// 审查 #9：per-turn finalize 闩锁——已发射的轮不重复发射
+let lastFinalizedIndex = -1;
+const injectMode = computed(() => injectionMode(window.location.search));
+
 // ---- 打字机（码点队列，防半字乱码） ----
 const typingShown = ref("");
 const typingActive = ref(false); // 打字机进行中（流结束后剩余 pending 仍逐字渲染）
@@ -67,11 +98,21 @@ function syncLastText(): void {
   if (last && last.role === "assistant") last.text = typingShown.value;
 }
 
-/** 审查 M-4：新发送前把上一条剩余 pending 一次性并入（答案完整不丢） */
+/** 审查 M-4：新发送前把上一条剩余 pending 一次性并入（答案完整不丢）
+ *  审查 #5：同时清掉已排期的打字机 timer——残留 tick 会对新一问的空消息
+ *  走 else 分支发射空 finalize，冲掉侧栏 */
 function finalizeTyping(): void {
   typingShown.value += pending.join("");
   pending.length = 0;
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
   syncLastText();
+  typingActive.value = false;
+  // 审查 #3：被打断轮也要 finalize（QaPage turns 快照依赖它；
+  // 此时 send() 尚未置 streaming=true，maybeFinalize 门禁放行）
+  maybeFinalize();
 }
 
 function scheduleTick(): void {
@@ -85,13 +126,53 @@ function scheduleTick(): void {
       } else {
         typingActive.value = false;
         syncLastText();
+        maybeFinalize();
       }
     } else {
       timer = null;
       typingActive.value = false;
       syncLastText();
+      maybeFinalize();
     }
   }, TICK_MS);
+}
+
+/** 审查 #2/#7/#9：finalize 发射门禁——流未结束（streaming）或打字机在跑或
+ *  pending 未排空时不发（真实 LLM 分块流会中途反复排空，半截答案+空 refs 会
+ *  触发假警示）；error 流不 finalize（缺引用 ≠ 生成中断）；done 后由 finally
+    // 审查 #2：error 中断轮也发一次 aborted finalize——QaPage turns 快照需要它，
+    // 点击该轮 [n] 才能切到该轮引用（aborted 载荷不更新侧栏显示）
+    if (errorMsg.value && pending.length === 0 && !typingActive.value) {
+      emitAnswerFinalized(true);
+    }
+ *  兜底保证恰好一次发射（打字机比流快的场景）。 */
+/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text, msg_index }
+ *  审查 #10：纯透传——注入已在事件入口变换 SSE 流；
+ *  msg_index=该轮 assistant 消息索引（审查 #3 历史轮定位） */
+function emitAnswerFinalized(aborted = false): void {
+  const last = messages.value[messages.value.length - 1];
+  if (!last || last.role !== "assistant") return;
+  const msgIndex = messages.value.length - 1;
+  if (msgIndex === lastFinalizedIndex) return; // 审查 #9：per-turn 闩锁
+  lastFinalizedIndex = msgIndex;
+  emit("answer-finalized", {
+    refs: refs.value,
+    answer_text: last.text,
+    msg_index: msgIndex, // 审查 #3：历史轮定位用消息身份
+    has_citations: citationsReceived.value, // 审查 #4：拒答流不判缺引用
+    aborted, // 审查 #2：error 中断轮只填 turns 快照，QaPage 不更新侧栏显示
+  });
+}
+
+function maybeFinalize(): void {
+  if (streaming.value || typingActive.value || pending.length > 0) return;
+  if (errorMsg.value) { emitAnswerFinalized(true); return; } // 审查 #2：error 轮排空后发 aborted（turns 快照）
+  emitAnswerFinalized();
+}
+
+/** T007（FR-004）：消息级 guard——坏引用序号用于 [n] 降级渲染（不点击化） */
+function badRefsOf(msg: Msg): number[] {
+  return checkCitations({ refs: msg.refs, answer_text: msg.text }).bad_refs;
 }
 
 function pushDelta(text: string): void {
@@ -120,11 +201,37 @@ function handleEvent(ev: Record<string, unknown>): void {
       sessionId.value = String(ev.session_id ?? "");
       break;
     case "delta":
-      pushDelta(String(ev.text ?? ""));
+      // 审查 #10：注入在事件入口变换 SSE 流（渲染与 guard 输入一致；
+      // no_marks 剥标记用 guard 同一口径，正文 [2025]年 不破坏）
+      if (injectEnabled.value && injectMode.value === "no_marks") {
+        pushDelta(stripCitationMarks(String(ev.text ?? "")));
+      } else {
+        pushDelta(String(ev.text ?? ""));
+      }
       break;
-    case "citations":
-      refs.value = (ev.refs as CitationRef[]) ?? [];
+    case "citations": {
+      const incoming = (ev.refs as CitationRef[]) ?? [];
+      if (injectEnabled.value && injectMode.value === "no_marks") {
+        refs.value = []; // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
+      } else {
+        // 审查 #1：turn 内合并（002 跨域每域独立 citations，覆盖会丢第一域）
+        refs.value = [...refs.value, ...incoming];
+      }
+      // 注入 out_of_bounds：越界标记进打字机（答案区可见 [n+1]，AC-F2-02 画面）
+      if (injectEnabled.value && injectMode.value === "out_of_bounds") {
+        pushDelta(` [${refs.value.length + 1}]`);
+      }
+      // T007：refs 快照绑定到当前 assistant 消息（多轮各答各用，不串）
+      {
+        const last = messages.value[messages.value.length - 1];
+        if (last && last.role === "assistant") last.refs = refs.value;
+      }
+      citationsReceived.value = true;
+      emit("citations", refs.value);
+      // 审查 #9 双保险：批次分离场景（打字机已排空）下立即补 finalize
+      maybeFinalize();
       break;
+    }
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
       break;
@@ -133,6 +240,7 @@ function handleEvent(ev: Record<string, unknown>): void {
         message: String(ev.message ?? ""),
         cards: (ev.cards as PolicyValidityCard[]) ?? [],
       };
+      emit("degrade-state", true);
       break;
     case "error":
       errorMsg.value = String(ev.message ?? "");
@@ -157,11 +265,14 @@ async function send(): Promise<void> {
   degrade.value = null;
   disclaimers.value = [];
   refs.value = [];
+  citationsReceived.value = false;
+  emit("degrade-state", false); // 新一问开始：侧栏恢复可用
+  emit("citations", []); // 审查 #6：立即清空侧栏（旧条目不残留到生成期）
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
-  messages.value.push({ role: "user", text: q });
-  messages.value.push({ role: "assistant", text: "" });
+  messages.value.push({ role: "user", text: q, refs: [] });
+  messages.value.push({ role: "assistant", text: "", refs: [] });
   input.value = "";
 
   try {
@@ -195,6 +306,14 @@ async function send(): Promise<void> {
   } finally {
     // 剩余 pending 继续走打字机（不 flush）；消息文本由 syncLastText 收口
     streaming.value = false;
+    // 审查 #2：error 中断轮也发一次 aborted finalize——QaPage turns 快照需要它，
+    // 点击该轮 [n] 才能切到该轮引用（aborted 载荷不更新侧栏显示）
+    if (errorMsg.value && pending.length === 0 && !typingActive.value) {
+      emitAnswerFinalized(true);
+    }
+    // 审查 #9：打字机比流快的场景——done 时 pending 已排空则立即 finalize
+    // （正常场景由排空出口发射；此处兜底保证恰好一次）
+    maybeFinalize();
   }
 }
 </script>
@@ -214,9 +333,20 @@ async function send(): Promise<void> {
         <div
           v-else
           data-testid="qa-conclusion"
-          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
+          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 shadow-sm"
         >
-          {{ i === messages.length - 1 && (streaming || typingActive) ? typingShown : msg.text }}
+          <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
+               排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
+          <span
+            v-if="i === messages.length - 1 && (streaming || typingActive)"
+            class="font-semibold text-slate-900"
+          >{{ typingShown }}</span>
+          <CitationMarkdown
+            v-else
+            :text="msg.text"
+            :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
+            @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
+          />
         </div>
       </template>
       <div
@@ -226,23 +356,6 @@ async function send(): Promise<void> {
       >
         <span class="font-normal text-slate-400">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
-    </div>
-
-    <!-- 分点合成区：引用清单（003 前占位；常驻容器，DESIGN.md Middle Layer） -->
-    <div
-      data-testid="qa-breakdown"
-      class="space-y-1 rounded-xl bg-white p-4 text-sm shadow-sm"
-    >
-      <p v-if="refs.length === 0" class="text-slate-400">引用来源将在回答完成后显示</p>
-      <template v-else>
-        <p class="mb-2 font-semibold text-slate-700">引用来源</p>
-        <p v-for="r in refs" :key="r.n" class="text-slate-600">
-          <span class="font-mono text-sky-700">[{{ r.n }}]</span>
-          <span class="font-mono">{{ r.policy_doc_no }}</span>
-          <span v-if="r.clause">{{ r.clause }}</span>
-          <span class="text-emerald-700">（{{ r.validity_status }}）</span>
-        </p>
-      </template>
     </div>
 
     <!-- 降级卡片（001 契约 §4） -->

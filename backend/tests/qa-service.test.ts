@@ -60,8 +60,14 @@ describe("qa-service 单轮主链路", () => {
     expect(events[0].session_id).toBe("sid-1");
     expect(events[1].text).toBe("结论：");
     expect(events[2].text).toBe("可以提取 [1]。");
+    // 003 集成修复：refs 补 title（003 FR-001 引用条目展示政策标题；002 契约 v1.4）
     expect(events[3].refs).toEqual([
-      expect.objectContaining({ n: 1, policy_doc_no: "郑政〔2025〕14号", clause: "第五条" }),
+      expect.objectContaining({
+        n: 1,
+        policy_doc_no: "郑政〔2025〕14号",
+        title: "郑州市住房公积金提取管理办法",
+        clause: "第五条",
+      }),
     ]);
     expect(events[4].latency_ms).toBeGreaterThanOrEqual(0);
   });

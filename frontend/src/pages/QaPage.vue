@@ -4,11 +4,14 @@
  *
  * 布局参考 stitch-export/_3（主区对话流 + 右侧 rail）。
  * - 对话流：ChatStream（三层容器 + 打字机 + 状态块渲染）
- * - 引用侧栏：占位（侧栏组件归 003）
+ * - 引用侧栏：CitationSidebar（003 T006 接入；citations 事件驱动自动渲染，
+ *   degrade 场景不渲染——001 契约 §4 卡片自带条目）
  * - 契约 §1a：?q= 入口参数自动填入并提交
  */
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import ChatStream from "../components/ChatStream.vue";
+import CitationSidebar from "../components/CitationSidebar.vue";
+import type { CitationRef } from "../lib/citation-guard";
 
 /** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search） */
 const initialQuestion = computed(() => {
@@ -20,6 +23,32 @@ const initialQuestion = computed(() => {
     return "";
   }
 });
+
+// ---- 003 组装（契约 citation-sidebar-contract §3） ----
+const refs = ref<CitationRef[]>([]);
+const answerText = ref("");
+const degraded = ref(false);
+const sidebarRef = ref<InstanceType<typeof CitationSidebar> | null>(null);
+
+/** 审查 #3：每轮最终引用快照（msg_index → 该轮 refs+答案）——点击历史轮 [n] 时切侧栏 */
+const turns = new Map<number, { refs: CitationRef[]; answer_text: string }>();
+// 审查 #3：钉住——用户查看历史轮快照时，新一轮数据不覆盖侧栏（直到发新问）
+const pinnedTurn = ref<number | null>(null);
+// 审查 #4：本轮是否收到 citations 事件（拒答/无结果流不判缺引用警示）
+const citationsSeen = ref(false);
+
+/** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2）
+ *  历史轮点击：先把侧栏切到该轮引用快照再定位（审查 #3，防误定位最新轮） */
+async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Promise<void> {
+  const turn = turns.get(msg_index);
+  if (turn) {
+    refs.value = turn.refs;
+    answerText.value = turn.answer_text;
+    pinnedTurn.value = msg_index; // 审查 #3：钉住该轮，新一轮事件不覆盖
+    await sidebarRef.value?.$nextTick?.();
+  }
+  sidebarRef.value?.locate(n);
+}
 </script>
 
 <template>
@@ -34,22 +63,36 @@ const initialQuestion = computed(() => {
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <!-- 主区：对话流（_3 主区布局） -->
       <main class="lg:col-span-8">
-        <ChatStream :initial-question="initialQuestion" />
+        <ChatStream
+          :initial-question="initialQuestion"
+          :interactive="!degraded"
+          @citations="(r) => {
+            citationsSeen = r.length > 0;
+            if (r.length === 0) { pinnedTurn = null; refs = []; answerText = ''; }
+            else if (pinnedTurn === null) { refs = r; answerText = ''; }
+          }"
+          @answer-finalized="(p) => {
+            citationsSeen = p.has_citations; // 审查 #4：注入清空与 send 清空区分
+            turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text });
+            if (p.aborted) return;
+            if (pinnedTurn === null) { refs = p.refs; answerText = p.answer_text; }
+          }"
+          @citation-locate="onLocate"
+          @degrade-state="(d) => (degraded = d)"
+        />
       </main>
 
-      <!-- 右侧 rail：引用侧栏占位（003 交付；_3 右侧 metadata rail 位置） -->
-      <aside class="lg:col-span-4">
+      <!-- 右侧 rail：引用侧栏（_3 右侧 metadata rail 位置；degrade 不渲染） -->
+      <aside v-if="!degraded" class="lg:col-span-4">
         <div
           data-testid="qa-citation-rail"
           class="sticky top-8 rounded-xl bg-white p-4 shadow-sm"
         >
-          <div class="flex items-center gap-2">
+          <div class="mb-3 flex items-center gap-2">
             <span class="material-symbols-outlined text-[20px] text-blue-800">format_quote</span>
             <h2 class="text-sm font-bold text-slate-800">引用侧栏</h2>
           </div>
-          <p class="mt-2 text-sm text-slate-400">
-            点击答案中的 [n] 标记查看政策原文条款（003 交付）
-          </p>
+          <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
         </div>
       </aside>
     </div>

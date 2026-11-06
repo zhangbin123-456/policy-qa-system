@@ -51,12 +51,13 @@ afterEach(() => {
 });
 
 describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
-  test("渲染结论先行块（蓝色左边线）+ 分点合成区 + 免责声明层", () => {
+  test("渲染结论先行块（蓝色左边线）+ 免责声明层；分点合成区占位已移除（003 侧栏取代）", () => {
     const wrapper = mountWith([]);
     const conclusion = wrapper.find('[data-testid="qa-conclusion"]');
     expect(conclusion.exists()).toBe(true);
     expect(conclusion.classes()).toContain("border-l-4");
-    expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(true);
+    // T006：002 的引用来源占位块移除，引用清单归 003 侧栏（QaPage 组装）
+    expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(false);
     const disclaimer = wrapper.find('[data-testid="qa-disclaimer"]');
     expect(disclaimer.exists()).toBe(true);
     expect(disclaimer.text()).toContain(
@@ -128,22 +129,86 @@ describe("ChatStream 事件渲染与打字机", () => {
     );
   });
 
-  test("citations 事件 → 引用清单渲染（n/文号/条款/时效）", async () => {
+  test("citations 事件 → emit citations（refs 载荷透传给 QaPage 侧栏，T006）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
     const wrapper = mountWith([
       { type: "start", session_id: "s" },
       { type: "delta", text: "结论 [1]" },
-      {
-        type: "citations",
-        refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }],
-      },
+      { type: "citations", refs },
       { type: "done", latency_ms: 1 },
     ]);
     await ask(wrapper, "问题");
-    await waitFor(() => wrapper.find('[data-testid="qa-breakdown"]').text().includes("郑政〔2025〕14号"));
-    const breakdown = wrapper.find('[data-testid="qa-breakdown"]').text();
-    expect(breakdown).toContain("郑政〔2025〕14号");
-    expect(breakdown).toContain("第五条");
-    expect(breakdown).toContain("现行有效");
+    // send() 会先发一次 []（审查 #6 清侧栏），末次载荷为真实 refs
+    const cites = wrapper.emitted("citations")!;
+    expect(cites[cites.length - 1]).toEqual([refs]);
+  });
+
+  test("流完成 + 打字机排空 → emit answer-finalized { refs, answer_text }（T006）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论 [1]" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.refs).toEqual(refs);
+    expect(payload.answer_text).toBe("结论 [1]");
+  });
+
+  test("T001 注入 out_of_bounds：答案区渲染含越界标记 [2] + finalize 透传一致（审查 #10）", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?inject_citation=out_of_bounds" },
+      writable: true,
+    });
+    try {
+      const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+      const wrapper = mountWith([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]);
+      await ask(wrapper, "问题");
+      await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+      const [payload] = wrapper.emitted("answer-finalized")![0];
+      expect(payload.refs).toHaveLength(1);
+      expect(payload.answer_text).toBe("结论 [1] [2]");
+      // 渲染区与 finalize 载荷一致：答案区可见 [2]（AC-F2-02 演示画面成立）
+      await waitFor(() => wrapper.find('[data-testid="qa-conclusion"]').text().includes("[2]"));
+    } finally {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    }
+  });
+
+  test("T001 注入 no_marks：答案区不残留死标记 + refs 置空（审查 #10）", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?inject_citation=no_marks" },
+      writable: true,
+    });
+    try {
+      const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }];
+      const wrapper = mountWith([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]);
+      await ask(wrapper, "问题");
+      await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+      const [payload] = wrapper.emitted("answer-finalized")![0];
+      expect(payload.refs).toEqual([]);
+      expect(payload.answer_text).toBe("结论 ");
+      // 渲染区与载荷一致：无 [1] 残留、无引用角标
+      await waitFor(() => !wrapper.find('[data-testid="qa-conclusion"]').text().includes("[1]"));
+      expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(0);
+    } finally {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    }
   });
 
   test("disclaimer 事件 → 免责层显示提示文案", async () => {
@@ -178,6 +243,10 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(card.text()).toContain("郑政〔2025〕14号");
     // 降级流无生成文字
     expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toBe("");
+    // T006：degrade-state 通知 QaPage 隐藏引用侧栏（001 契约 §4 卡片自带条目）
+    // send() 先发 false，degrade 事件再发 true → 末次调用为 [true]
+    const ds = wrapper.emitted("degrade-state");
+    expect(ds?.[ds.length - 1]).toEqual([true]);
   });
 
   test("域外拒答：拒答文案渲染为结论区文本", async () => {
@@ -239,6 +308,141 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
   });
 
+  test("T007：答案含 [3] 但 refs 仅 2 条 → 渲染后 [1][2] 可点、[3] 降级纯文本（AC-F2-02）", async () => {
+    const refs = [
+      { n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文一", validity_status: "现行有效", source_url: "https://x" },
+      { n: 2, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第六条", excerpt: "原文二", validity_status: "现行有效", source_url: "https://x" },
+    ];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论 [1][2]，详见 [3]。" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    // 打字机排空 → CitationMarkdown 渲染
+    await waitFor(() => wrapper.findAll('[data-testid="citation-badge"]').length === 2);
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges.map((b) => b.text())).toEqual(["[1]", "[2]"]);
+    expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toContain("[3]");
+    // 点击好标记照常发定位事件（审查 #3：载荷含 msg_index）
+    await badges[0].trigger("click");
+    const locate = wrapper.emitted("citation-locate")!;
+    expect(locate[0][0].n).toBe(1);
+    expect(locate[0][0].msg_index).toBe(1); // messages: [user0, assistant1]
+  });
+
+  test("审查批 A 回归：流未结束时打字机中途排空 → 不发射 answer-finalized；done 后发射一次", async () => {
+    // 慢流：delta 分两批到达，第一批 2 字（排空 ~30ms）后隔 250ms 再第二批
+    // （真实 LLM 分块间隔 > 打字机排空速度 → 中途排空）
+    const enc = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream({
+      start(c) {
+        controller = c;
+        controller.enqueue(enc.encode('data: {"type":"start","session_id":"s"}\n\n'));
+        controller.enqueue(enc.encode('data: {"type":"delta","text":"结论"}\n\n'));
+        setTimeout(() => {
+          controller.enqueue(enc.encode('data: {"type":"delta","text":" [1]"}\n\n'));
+          controller.enqueue(enc.encode('data: {"type":"citations","refs":[{ "n": 1, "policy_doc_no": "郑政〔2025〕14号", "title": "提取办法", "clause": "第五条", "excerpt": "原文", "validity_status": "现行有效", "source_url": "https://x" }]}\n\n'));
+          controller.enqueue(enc.encode('data: {"type":"done","latency_ms":1}\n\n'));
+          controller.close();
+        }, 250);
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(stream, { status: 200 })));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题");
+    // 中途排空后（streaming 未结束）：无 finalize
+    await sleep(120);
+    expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
+    // done + 排空后：恰好一次
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.answer_text).toBe("结论 [1]");
+    expect(payload.refs).toHaveLength(1);
+  });
+
+  test("审查批 A/#2：error 流 → 发射 aborted finalize（turns 快照；不误挂缺引用警示由 QaPage 处理）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "结论" },
+      { type: "error", message: "生成中断，请重试" },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await sleep(200); // 排空窗口
+    const finals = wrapper.emitted("answer-finalized")!;
+    expect(finals).toHaveLength(1);
+    expect(finals[0][0].aborted).toBe(true);
+  });
+
+  test("审查批 A 回归：残留打字机 timer 被清——新一问不再收到空 finalize", async () => {
+    const LONG = "第一条答案很长很长很长很长很长很长";
+    let call = 0;
+    let resolveSlow: (v: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      if (call === 1) {
+        return sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: LONG },
+          { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文", validity_status: "现行有效", source_url: "https://x" }] },
+          { type: "done", latency_ms: 1 },
+        ]);
+      }
+      // 第二问：流挂起（真实 LLM 分块间隔 > 15ms）→ 残留 tick 会走 else 分支
+      return new Promise<Response>((r) => {
+        resolveSlow = () => r(sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: "第二条" },
+          { type: "citations", refs: [] },
+          { type: "done", latency_ms: 1 },
+        ]));
+      });
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    // 打字机未排空即发第二问（第二问流挂起 100ms，残留 tick 期间无新 delta）
+    await ask(wrapper, "问题二");
+    await sleep(100); // 残留 tick 窗口（若 timer 未清：空载荷 finalize 会出现）
+    // 审查 #3 修复：被打断轮在 finalizeTyping 里发射非空 finalize（turns 快照）；
+    // 断言：无空载荷（残留 tick 的特征），且 Q1 finalize 载荷完整
+    for (const [p] of wrapper.emitted("answer-finalized")!) {
+      expect(p.answer_text.length).toBeGreaterThan(0);
+    }
+    resolveSlow();
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    const finals = wrapper.emitted("answer-finalized")!;
+    // 审查 #3：被打断的 Q1 在 finalizeTyping 发射（非空），末次为 Q2
+    expect(finals[0][0].answer_text).toBe(LONG);
+    expect(finals[finals.length - 1][0].answer_text).toBe("第二条");
+  });
+
+  test("审查 #1 回归：跨域两次 citations 事件 → turn 内合并（第一域 refs 不丢）", async () => {
+    const refsA = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "提取办法", clause: "第五条", excerpt: "原文A", validity_status: "现行有效", source_url: "https://x" }];
+    const refsB = [{ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "报销办法", clause: "第三条", excerpt: "原文B", validity_status: "现行有效", source_url: "https://y" }];
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "公积金 [1]" },
+      { type: "citations", refs: refsA },
+      { type: "delta", text: "医保 [1]" },
+      { type: "citations", refs: refsB },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    const cites = wrapper.emitted("citations")!;
+    const last = cites[cites.length - 1][0];
+    expect(last).toHaveLength(2); // 合并两组（002 跨域每域独立 citations）
+    expect(last[0].title).toBe("提取办法");
+    expect(last[1].title).toBe("报销办法");
+    // answer-finalized 的 refs 同为合并结果
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
+    const [payload] = wrapper.emitted("answer-finalized")![0];
+    expect(payload.refs).toHaveLength(2);
+  });
+
   test("M-4：打字机未排空时发新问题，上一条答案不丢失", async () => {
     // 第一条答案长（打字机慢），流结束后立即问第二条
     const LONG = "第一条答案很长很长很长很长很长很长";
@@ -266,5 +470,28 @@ describe("ChatStream 事件渲染与打字机", () => {
     // 第一条答案应完整保留（send 前 syncLastText）
     await waitFor(() => wrapper.text().includes("第二条"));
     expect(wrapper.text()).toContain("第一条答案很长");
+  });
+});
+
+
+describe("审查批 F", () => {
+  test("#9：已 finalize 轮不重复发射（两轮恰好两次）", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: call === 1 ? "第一条答案" : "第二条答案" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题一");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
+    await ask(wrapper, "问题二");
+    await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
+    await sleep(200);
+    await sleep(200);
   });
 });
