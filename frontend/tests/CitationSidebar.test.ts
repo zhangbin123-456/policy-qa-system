@@ -1,0 +1,96 @@
+import { describe, test, expect, vi, afterEach } from "vitest";
+import { mount } from "@vue/test-utils";
+import CitationSidebar from "../src/components/CitationSidebar.vue";
+import type { CitationRef } from "../src/lib/citation-guard";
+
+// T004 验证（FR-002/003/004）：侧栏主体——按 n 排序 + policy_doc_no 分组（组头=
+// 政策标题+文号）、滚动定位与条目高亮（1.8s ring，样本交互）、警示条渲染位
+
+function ref(over: Partial<CitationRef> = {}): CitationRef {
+  return {
+    n: 1,
+    policy_doc_no: "郑公积金〔2023〕18号",
+    title: "郑州住房公积金提取管理办法实施细则",
+    clause: "第十八条",
+    excerpt: "职工连续足额缴存满3个月……",
+    validity_status: "现行有效",
+    source_url: "https://example.com/doc",
+    ...over,
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("CitationSidebar 引用侧栏", () => {
+  test("分组与排序：组内按 n 升序、组间按首个 n 升序；组头=标题+文号（FR-003）", () => {
+    const refs = [
+      ref({ n: 3, policy_doc_no: "郑政〔2025〕14号", title: "政策甲" }),
+      ref({ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "政策乙" }),
+      ref({ n: 2, policy_doc_no: "郑公积金〔2023〕18号", title: "政策乙" }),
+    ];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1][2][3]。" } });
+    const groups = wrapper.findAll('[data-testid="citation-group"]');
+    expect(groups).toHaveLength(2);
+    // 组 1：郑公积金（首个 n=1）；组 2：郑政（首个 n=3）
+    expect(groups[0].text()).toContain("政策乙");
+    expect(groups[0].text()).toContain("郑公积金〔2023〕18号");
+    expect(groups[1].text()).toContain("政策甲");
+    // 组 1 内条目顺序 n=1 → n=2
+    const entries0 = groups[0].findAll('[data-testid="citation-entry"]');
+    expect(entries0).toHaveLength(2);
+    expect(entries0[0].text()).toContain("第十八条");
+    expect(entries0[1].text()).toContain("第十八条");
+  });
+
+  test("guard 接入：答案 [3] 越界 → 警示条 + [1][2] 好条目照常 + [3] 无条目（FR-004）", () => {
+    const refs = [ref({ n: 1 }), ref({ n: 2, clause: "第五条" })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1][2]，详见 [3]。" } });
+    expect(wrapper.find('[data-testid="citation-warning"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="citation-warning"]').text()).toContain(
+      "部分引用校验失败，已隐藏无效引用",
+    );
+    expect(wrapper.findAll('[data-testid="citation-entry"]')).toHaveLength(2);
+  });
+
+  test("缺引用提示：refs 空 + 答案非空 → 提示文案（FR-004 第二分支）", () => {
+    const wrapper = mount(CitationSidebar, { props: { refs: [], answer_text: "结论：可以提取。" } });
+    const warn = wrapper.find('[data-testid="citation-warning"]');
+    expect(warn.exists()).toBe(true);
+    expect(warn.text()).toContain("本答案缺少引用，建议谨慎采信");
+    expect(wrapper.findAll('[data-testid="citation-entry"]')).toHaveLength(0);
+  });
+
+  test("空态：refs 空 + 答案空 → 占位文案，无警示", () => {
+    const wrapper = mount(CitationSidebar, { props: { refs: [], answer_text: "" } });
+    expect(wrapper.find('[data-testid="citation-warning"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("引用来源将在回答完成后显示");
+  });
+
+  test("locate(n)：滚动定位 + 条目 1.8s ring 高亮（样本交互）", async () => {
+    vi.useFakeTimers();
+    const refs = [ref({ n: 1 }), ref({ n: 2, clause: "第五条" })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1][2]。" } });
+    const wraps = wrapper.findAll('[data-testid="citation-entry-wrap"]');
+    const scrollSpy = vi.fn();
+    // happy-dom 无 scrollIntoView 实现 → stub 包裹层（组件收集的就是该元素）后断言调用
+    (wraps[1].element as HTMLElement).scrollIntoView = scrollSpy;
+
+    (wrapper.vm as unknown as { locate: (n: number) => void }).locate(2);
+    await wrapper.vm.$nextTick();
+
+    expect(scrollSpy).toHaveBeenCalled();
+    expect(wraps[1].classes()).toContain("ring-2");
+    // 1.8s 后高亮消失
+    await vi.advanceTimersByTimeAsync(1800);
+    expect(wraps[1].classes()).not.toContain("ring-2");
+  });
+
+  test("locate 不存在条目：不抛错不误标", async () => {
+    const refs = [ref({ n: 1 })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1]。" } });
+    expect(() => (wrapper.vm as unknown as { locate: (n: number) => void }).locate(99)).not.toThrow();
+  });
+});
