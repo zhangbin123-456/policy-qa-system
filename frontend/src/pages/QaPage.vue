@@ -50,7 +50,7 @@ function onLocate({ n }: { n: number }): void {
       <main class="lg:col-span-8">
         <ChatStream
           :initial-question="initialQuestion"
-          @citations="(r) => (refs = r)"
+          @citations="(r) => { refs = r; answerText = ''; }"
           @answer-finalized="(p) => { refs = p.refs; answerText = p.answer_text; }"
           @citation-locate="onLocate"
           @degrade-state="(d) => (degraded = d)"

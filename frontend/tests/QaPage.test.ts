@@ -261,4 +261,44 @@ describe("QaPage 问答页", () => {
     expect(sidebar.find('[data-testid="citation-entry-link"]').exists()).toBe(false);
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
+
+  test("审查 C-1 回归：追问第二轮 citations 到达 → 旧 answerText 清空，无误判警示", async () => {
+    // 第一轮：citations [1] + 答案"结论 [1]" → answer-finalized 填 answerText
+    // 第二轮：citations 到达（answer-finalized 前）→ 侧栏必须无「部分引用校验失败」
+    // 等旧文本与新 refs 错配警示
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "结论 [1]" },
+            { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }] },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "第二条答案 [1]" },
+            { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "郑州市基本医疗保险住院报销办法", clause: "第三条", excerpt: "住院报销起付线为八百元……", validity_status: "现行有效", source_url: "https://example.com/yibao" }] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    // 第一轮完成
+    await waitFor(() => wrapper.text().includes("郑州住房公积金提取管理办法实施细则"));
+    // 发第二轮（send 时 refs 清空 + citations 到达清 answerText）
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("住院报销起付线是多少");
+    await wrapper.find('[data-testid="qa-send"]').trigger("click");
+    await waitFor(() => wrapper.text().includes("郑州市基本医疗保险住院报销办法"));
+    // 第二轮 citations 已到但打字机可能未完——侧栏不得出现错配警示
+    expect(wrapper.text()).not.toContain("部分引用校验失败");
+    expect(wrapper.text()).not.toContain("本答案缺少引用");
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
 });
