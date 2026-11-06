@@ -21,7 +21,6 @@ import { checkCitations, type CitationRef } from "../lib/citation-guard";
 import {
   injectionMode,
   isInjectionEnabled,
-  injectOutOfBoundsText,
   stripCitationMarks,
 } from "../lib/citation-inject";
 
@@ -122,19 +121,13 @@ function scheduleTick(): void {
   }, TICK_MS);
 }
 
-/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text }（含注入变换） */
+/** 003（T006）：流完成 + 打字机排空 → 抛最终 { refs, answer_text }
+ *  审查 #10：纯透传——注入已在事件入口变换 SSE 流，msg.text/refs 本身就是
+ *  注入后形态，渲染与 guard 输入不再分叉 */
 function emitAnswerFinalized(): void {
   const last = messages.value[messages.value.length - 1];
   if (!last || last.role !== "assistant") return;
-  let text = last.text;
-  if (injectEnabled.value) {
-    if (injectMode.value === "out_of_bounds") {
-      text = injectOutOfBoundsText(text, refs.value.length);
-    } else if (injectMode.value === "no_marks") {
-      text = stripCitationMarks(text);
-    }
-  }
-  emit("answer-finalized", { refs: refs.value, answer_text: text });
+  emit("answer-finalized", { refs: refs.value, answer_text: last.text });
 }
 
 /** 审查 #2/#7/#9：finalize 发射门禁——流未结束（streaming）或打字机在跑或
@@ -178,12 +171,22 @@ function handleEvent(ev: Record<string, unknown>): void {
       sessionId.value = String(ev.session_id ?? "");
       break;
     case "delta":
-      pushDelta(String(ev.text ?? ""));
+      // 审查 #10：注入在事件入口变换 SSE 流（渲染与 guard 输入一致；
+      // no_marks 剥标记用 guard 同一口径，正文 [2025]年 不破坏）
+      if (injectEnabled.value && injectMode.value === "no_marks") {
+        pushDelta(stripCitationMarks(String(ev.text ?? "")));
+      } else {
+        pushDelta(String(ev.text ?? ""));
+      }
       break;
     case "citations":
       refs.value = (ev.refs as CitationRef[]) ?? [];
       // 注入 no_marks：refs 置空（模拟生成异常：断言完全无标记）
       if (injectEnabled.value && injectMode.value === "no_marks") refs.value = [];
+      // 注入 out_of_bounds：越界标记进打字机（答案区可见 [n+1]，AC-F2-02 画面）
+      if (injectEnabled.value && injectMode.value === "out_of_bounds") {
+        pushDelta(` [${refs.value.length + 1}]`);
+      }
       // T007：refs 快照绑定到当前 assistant 消息（多轮各答各用，不串）
       {
         const last = messages.value[messages.value.length - 1];
@@ -227,6 +230,7 @@ async function send(): Promise<void> {
   disclaimers.value = [];
   refs.value = [];
   emit("degrade-state", false); // 新一问开始：侧栏恢复可用
+  emit("citations", []); // 审查 #6：立即清空侧栏（旧条目不残留到生成期）
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;

@@ -138,7 +138,9 @@ describe("ChatStream 事件渲染与打字机", () => {
       { type: "done", latency_ms: 1 },
     ]);
     await ask(wrapper, "问题");
-    expect(wrapper.emitted("citations")).toEqual([[refs]]);
+    // send() 会先发一次 []（审查 #6 清侧栏），末次载荷为真实 refs
+    const cites = wrapper.emitted("citations")!;
+    expect(cites[cites.length - 1]).toEqual([refs]);
   });
 
   test("流完成 + 打字机排空 → emit answer-finalized { refs, answer_text }（T006）", async () => {
@@ -156,7 +158,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(payload.answer_text).toBe("结论 [1]");
   });
 
-  test("T001 注入 out_of_bounds：answer-finalized 文本补越界标记（AC-F2-02 样例）", async () => {
+  test("T001 注入 out_of_bounds：答案区渲染含越界标记 [2] + finalize 透传一致（审查 #10）", async () => {
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
       value: { search: "?inject_citation=out_of_bounds" },
@@ -175,12 +177,14 @@ describe("ChatStream 事件渲染与打字机", () => {
       const [payload] = wrapper.emitted("answer-finalized")![0];
       expect(payload.refs).toHaveLength(1);
       expect(payload.answer_text).toBe("结论 [1] [2]");
+      // 渲染区与 finalize 载荷一致：答案区可见 [2]（AC-F2-02 演示画面成立）
+      await waitFor(() => wrapper.find('[data-testid="qa-conclusion"]').text().includes("[2]"));
     } finally {
       Object.defineProperty(window, "location", { value: originalLocation, writable: true });
     }
   });
 
-  test("T001 注入 no_marks：refs 置空 + 文本剥全部 [n]（缺引用样例）", async () => {
+  test("T001 注入 no_marks：答案区不残留死标记 + refs 置空（审查 #10）", async () => {
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
       value: { search: "?inject_citation=no_marks" },
@@ -199,6 +203,9 @@ describe("ChatStream 事件渲染与打字机", () => {
       const [payload] = wrapper.emitted("answer-finalized")![0];
       expect(payload.refs).toEqual([]);
       expect(payload.answer_text).toBe("结论 ");
+      // 渲染区与载荷一致：无 [1] 残留、无引用角标
+      await waitFor(() => !wrapper.find('[data-testid="qa-conclusion"]').text().includes("[1]"));
+      expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(0);
     } finally {
       Object.defineProperty(window, "location", { value: originalLocation, writable: true });
     }

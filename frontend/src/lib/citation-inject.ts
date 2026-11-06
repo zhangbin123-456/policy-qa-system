@@ -3,9 +3,10 @@
  *
  * quickstart §2/§3 的坏引用样例通过 URL 参数在开发态注入：
  *   ?inject_citation=out_of_bounds  答案补 [refs.length+1] 越界标记（AC-F2-02）
- *   ?inject_citation=no_marks       refs 置空 + 剥全部 [n]（缺引用提示，FR-004 第二分支）
+ *   ?inject_citation=no_marks       refs 置空 + 剥全部引用标记（缺引用提示，FR-004 第二分支）
  * import.meta.env.DEV 为 false（生产构建）时开关恒不可用——注入代码不进生产包。
  */
+import { findCitationMarks } from "./citation-guard";
 
 export type InjectionMode = "out_of_bounds" | "no_marks";
 
@@ -22,12 +23,13 @@ export function isInjectionEnabled(search: string): boolean {
   return import.meta.env.DEV && injectionMode(search) !== null;
 }
 
-/** 越界样例：答案末尾补 [refs.length+1]（refs 不补 → guard 必判坏引用） */
-export function injectOutOfBoundsText(answerText: string, refsCount: number): string {
-  return `${answerText} [${refsCount + 1}]`;
-}
-
-/** 缺引用样例：剥全部 [n] 标记（模拟生成异常：断言完全无标记） */
+/** 缺引用样例：剥全部引用格式标记（与 guard 同一识别口径，正文 [2025]年 不破坏） */
 export function stripCitationMarks(text: string): string {
-  return text.replace(/\[\d+\]/g, "");
+  let out = "";
+  let pos = 0;
+  for (const m of findCitationMarks(text)) {
+    out += text.slice(pos, m.index);
+    pos = m.end;
+  }
+  return out + text.slice(pos);
 }

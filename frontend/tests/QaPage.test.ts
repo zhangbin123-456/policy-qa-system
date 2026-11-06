@@ -301,4 +301,46 @@ describe("QaPage 问答页", () => {
     expect(wrapper.text()).not.toContain("本答案缺少引用");
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
+
+  test("审查 #6 回归：新一问发送后侧栏立即清空（旧条目不残留到生成期）", async () => {
+    let call = 0;
+    let resolveSlow: (v: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      if (call === 1) {
+        return sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: "结论 [1]" },
+          { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }] },
+          { type: "done", latency_ms: 1 },
+        ]);
+      }
+      return new Promise<Response>((r) => {
+        resolveSlow = () => r(sse([
+          { type: "start", session_id: "s" },
+          { type: "delta", text: "第二条 [1]" },
+          { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政通〔2024〕3号", title: "郑州市基本医疗保险住院报销办法", clause: "第三条", excerpt: "住院报销起付线为八百元……", validity_status: "现行有效", source_url: "https://example.com/yibao" }] },
+          { type: "done", latency_ms: 1 },
+        ]));
+      });
+    }));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("郑州住房公积金提取管理办法实施细则"));
+    // 发第二轮（流挂起）→ 侧栏必须立即回到空态（旧条目不残留）
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("住院报销起付线是多少");
+    await wrapper.find('[data-testid="qa-send"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("郑州住房公积金提取管理办法实施细则");
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.text()).toContain("引用来源将在回答完成后显示");
+    resolveSlow();
+    await waitFor(() => wrapper.text().includes("郑州市基本医疗保险住院报销办法"));
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
 });
