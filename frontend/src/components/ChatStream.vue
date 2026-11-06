@@ -19,6 +19,8 @@ const props = defineProps<{ initialQuestion?: string }>();
 interface CitationRef {
   n: number;
   policy_doc_no: string;
+  /** 002 契约 v1.4（003 集成修复）：政策标题，003 条目卡片展示用 */
+  title: string;
   clause: string | null;
   excerpt: string | null;
   validity_status: string;
