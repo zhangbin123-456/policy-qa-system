@@ -45,6 +45,9 @@ const highlighted = ref<number | null>(null);
 const entryEls = new Map<number, HTMLElement>();
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
+// ---- 移动端底部抽屉（T011；<768px 折叠，DESIGN.md §Layout 底部 action sheet） ----
+const open = ref(false);
+
 function setEntryEl(n: number, el: unknown): void {
   if (el instanceof HTMLElement) entryEls.set(n, el);
   else entryEls.delete(n);
@@ -70,7 +73,44 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div data-testid="citation-sidebar" class="flex flex-col gap-3">
+  <!-- 移动抽屉开关（<768px；样本 ai/code.html mobileCitationToggle：menu_book + 计数） -->
+  <button
+    data-testid="citation-drawer-toggle"
+    type="button"
+    class="fixed bottom-4 right-4 z-40 flex items-center gap-1 rounded-lg bg-blue-800 px-3 py-2 text-sm font-medium text-white shadow-md md:hidden"
+    @click="open = true"
+  >
+    <span class="material-symbols-outlined text-[16px]">menu_book</span>
+    溯源证据 ({{ props.refs.length }})
+  </button>
+
+  <!-- 遮罩（移动展开时；z 与开关同层、DOM 在后 → 点击遮罩即收起） -->
+  <div
+    v-if="open"
+    data-testid="citation-drawer-mask"
+    class="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
+    @click="open = false"
+  />
+
+  <!-- 单一面板（T011）：移动=底部抽屉（translate-y 显隐），桌面=静态右侧面板 -->
+  <div
+    data-testid="citation-sidebar"
+    class="fixed inset-x-0 bottom-0 z-50 flex max-h-[60vh] flex-col gap-3 overflow-y-auto rounded-t-xl border-t border-slate-200 bg-white p-4 shadow-lg transition-transform md:static md:z-auto md:max-h-none md:overflow-visible md:rounded-none md:border-t-0 md:bg-transparent md:p-0 md:shadow-none"
+    :class="open ? 'translate-y-0' : 'translate-y-full md:translate-y-0'"
+  >
+    <!-- 移动关闭条 -->
+    <div class="flex items-center justify-between md:hidden">
+      <span class="text-sm font-bold text-slate-800">引用溯源</span>
+      <button
+        data-testid="citation-drawer-close"
+        type="button"
+        class="rounded p-1 text-slate-500 hover:bg-slate-100"
+        @click="open = false"
+      >
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </div>
+
     <!-- 警示条渲染位（FR-004：部分异常 / 缺引用提示；文案由 guard 固定） -->
     <div
       v-if="guard.warning"
@@ -85,7 +125,7 @@ onBeforeUnmount(() => {
     <div
       v-if="groups.length === 0 && !guard.warning"
       data-testid="citation-empty"
-      class="rounded-xl bg-white p-4 text-sm text-slate-400 shadow-sm"
+      class="rounded-xl bg-white p-4 text-sm text-slate-400 shadow-sm md:bg-transparent md:p-0 md:shadow-none"
     >
       引用来源将在回答完成后显示
     </div>

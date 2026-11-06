@@ -93,4 +93,45 @@ describe("CitationSidebar 引用侧栏", () => {
     const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1]。" } });
     expect(() => (wrapper.vm as unknown as { locate: (n: number) => void }).locate(99)).not.toThrow();
   });
+
+  // ---- T011：移动端底部抽屉（<768px；桌面布局不受影响） ----
+
+  test("T011：移动抽屉开关（menu_book 图标 + 计数）；桌面静态面板类保留", () => {
+    const refs = [ref({ n: 1 }), ref({ n: 2, clause: "第五条" })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1][2]。" } });
+    const toggle = wrapper.find('[data-testid="citation-drawer-toggle"]');
+    expect(toggle.exists()).toBe(true);
+    expect(toggle.text()).toContain("溯源证据 (2)");
+    // 桌面回归：面板含 md:static 静态定位类（移动 fixed → 桌面 static）
+    const panel = wrapper.find('[data-testid="citation-sidebar"]');
+    expect(panel.classes()).toContain("md:static");
+  });
+
+  test("T011：点击开关展开抽屉 → 关闭按钮收起；遮罩点击收起", async () => {
+    const refs = [ref({ n: 1 })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1]。" } });
+    const panel = wrapper.find('[data-testid="citation-sidebar"]');
+    // 初始收起（移动：translate-y-full 屏幕外；桌面 md:translate-y-0 恒显）
+    expect(panel.classes()).toContain("translate-y-full");
+    await wrapper.find('[data-testid="citation-drawer-toggle"]').trigger("click");
+    expect(panel.classes()).toContain("translate-y-0");
+    // 遮罩出现
+    expect(wrapper.find('[data-testid="citation-drawer-mask"]').exists()).toBe(true);
+    // 关闭按钮收起
+    await wrapper.find('[data-testid="citation-drawer-close"]').trigger("click");
+    expect(panel.classes()).toContain("translate-y-full");
+    expect(wrapper.find('[data-testid="citation-drawer-mask"]').exists()).toBe(false);
+    // 再次展开 → 遮罩点击收起
+    await wrapper.find('[data-testid="citation-drawer-toggle"]').trigger("click");
+    expect(panel.classes()).toContain("translate-y-0");
+    await wrapper.find('[data-testid="citation-drawer-mask"]').trigger("click");
+    expect(panel.classes()).toContain("translate-y-full");
+  });
+
+  test("T011：抽屉展开状态条目完整渲染（桌面移动同内容源）", async () => {
+    const refs = [ref({ n: 1 }), ref({ n: 2, clause: "第五条" })];
+    const wrapper = mount(CitationSidebar, { props: { refs, answer_text: "见 [1][2]。" } });
+    await wrapper.find('[data-testid="citation-drawer-toggle"]').trigger("click");
+    expect(wrapper.findAll('[data-testid="citation-entry"]')).toHaveLength(2);
+  });
 });
