@@ -11,15 +11,20 @@ describe("parseInline 行内解析", () => {
     const nodes = parseInline("需缴存满 **3 个月**[1]。");
     expect(nodes).toEqual([
       { type: "text", text: "需缴存满 " },
-      { type: "bold", text: "3 个月" },
+      { type: "bold", children: [{ type: "text", text: "3 个月" }] },
       { type: "cite", n: 1 },
       { type: "text", text: "。" },
     ]);
   });
 
-  test("bold 内的 [n] 不点击化（宁可少标）", () => {
+  test("审查 #8：bold 内的 [n] 点击化（guard 与渲染器口径一致）", () => {
     const nodes = parseInline("**满 3 个月[1]**");
-    expect(nodes.filter((n) => n.type === "cite")).toHaveLength(0);
+    // bold children 内点击化（嵌套 cite）
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].type).toBe("bold");
+    if (nodes[0].type === "bold") {
+      expect(nodes[0].children.filter((c) => c.type === "cite")).toHaveLength(1);
+    }
   });
 });
 
@@ -99,4 +104,31 @@ describe("CitationMarkdown 组件", () => {
     await badges[0].trigger("click");
     expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
   });
+
+describe("审查批 D 回归", () => {
+  test("#4：行首小数金额不切成列表（宪法 V 金额不篡改）", () => {
+    expect(parseBlocks("1.5万元以下部分免缴")).toEqual([{ type: "p", text: "1.5万元以下部分免缴" }]);
+    expect(parseBlocks("3.1倍计算")).toEqual([{ type: "p", text: "3.1倍计算" }]);
+    expect(parseBlocks("1. 第一条")).toEqual([{ type: "ol", items: ["第一条"] }]);
+  });
+
+  test("#14：标题行内 **加粗** 渲染为 strong", () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "## 结论 **可以提取**" } });
+    expect(wrapper.find("h2 strong").exists()).toBe(true);
+    expect(wrapper.find("h2 strong").text()).toBe("可以提取");
+  });
+
+  test("#8：标题行 [n] 点击化（可见即可点）", async () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "## 结论[1]" } });
+    const badge = wrapper.find("h2 [data-testid=citation-badge]");
+    expect(badge.exists()).toBe(true);
+    await badge.trigger("click");
+    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+  });
+
+  test("#13：根类 font-medium 视觉回归锁定", () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "文本" } });
+    expect(wrapper.find(".citation-markdown").classes()).toContain("font-medium");
+  });
+});
 });

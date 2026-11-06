@@ -15,7 +15,7 @@ import { findCitationMarks } from "../lib/citation-guard";
 
 export type InlineNode =
   | { type: "text"; text: string }
-  | { type: "bold"; text: string }
+  | { type: "bold"; children: InlineNode[] }
   | { type: "cite"; n: number };
 
 export function parseInline(text: string, badRefs: number[] = []): InlineNode[] {
@@ -28,10 +28,14 @@ export function parseInline(text: string, badRefs: number[] = []): InlineNode[] 
   const spans: Span[] = [];
   for (const m of text.matchAll(/\*\*([^*]+)\*\*/g)) {
     const start = m.index ?? 0;
-    spans.push({ start, end: start + m[0].length, node: { type: "bold", text: m[1] } });
+    spans.push({
+      start,
+      end: start + m[0].length,
+      node: { type: "bold", children: parseInline(m[1], badRefs) }, // 审查 #8：bold 内 [n] 点击化
+    });
   }
   for (const mk of findCitationMarks(text)) {
-    // bold 内不点击化（宁可少标）
+    // bold 内的 [n] 由上面的递归处理，这里跳过避免重复
     if (spans.some((s) => mk.index >= s.start && mk.end <= s.end)) continue;
     // T007（FR-004）：坏标记不渲染为引用角标——降级为纯文本，保留答案原文
     if (bad.has(mk.n)) continue;
@@ -92,7 +96,7 @@ export function parseBlocks(md: string): Block[] {
       list.items.push(ul[1]);
       continue;
     }
-    const ol = /^\d+[.、]\s*(.*)$/.exec(line);
+    const ol = /^\d+[.、]\s+(.*)$/.exec(line);
     if (ol) {
       flushPara();
       if (!list || list.type !== "ol") {
@@ -132,32 +136,42 @@ export default defineComponent({
   setup(props, { emit }) {
     const blocks = computed(() => parseBlocks(props.text));
 
-    const renderInline = (text: string) =>
-      parseInline(text, props.badRefs).map((n) => {
-        if (n.type === "text") return n.text;
-        if (n.type === "bold") return h("strong", { class: "font-bold text-slate-900" }, n.text);
-        return h(
-          "button",
-          {
-            type: "button",
-            "data-testid": "citation-badge",
-            class: BADGE_CLASS,
-            onClick: () => emit("citation-locate", { n: n.n }),
-          },
-          `[${n.n}]`,
-        );
-      });
+    const renderNode = (n: InlineNode) => {
+      if (n.type === "text") return n.text;
+      if (n.type === "bold")
+        return h("strong", { class: "font-bold text-slate-900" }, renderInlineChildren(n.children));
+      return h(
+        "button",
+        {
+          type: "button",
+          "data-testid": "citation-badge",
+          class: BADGE_CLASS,
+          onClick: () => emit("citation-locate", { n: n.n }),
+        },
+        `[${n.n}]`,
+      );
+    };
+    const renderInline = (text: string) => parseInline(text, props.badRefs).map(renderNode);
+    const renderInlineChildren = (nodes: InlineNode[]) => nodes.map(renderNode);
 
     return () =>
       h(
         "div",
-        { class: "citation-markdown text-sm leading-relaxed text-slate-700" },
+        { class: "citation-markdown text-sm font-medium leading-relaxed text-slate-800" },
         blocks.value.map((b) => {
           switch (b.type) {
             case "h2":
-              return h("h2", { class: "mb-1 mt-3 text-base font-bold text-slate-900" }, b.text);
+              return h(
+                "h2",
+                { class: "mb-1 mt-3 text-base font-bold text-slate-900" },
+                renderInline(b.text),
+              );
             case "h3":
-              return h("h3", { class: "mb-1 mt-3 text-[15px] font-bold text-slate-900" }, b.text);
+              return h(
+                "h3",
+                { class: "mb-1 mt-3 text-[15px] font-bold text-slate-900" },
+                renderInline(b.text),
+              );
             case "ul":
               return h(
                 "ul",
