@@ -207,4 +207,58 @@ describe("QaPage 问答页", () => {
     expect(wrap.classes()).toContain("ring-2");
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
+
+  test("T009：同政策双条款引用 → 侧栏合并为一组两条目，组内 n 升序（FR-003）", async () => {
+    const refs = [
+      { n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" },
+      { n: 2, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十九条", excerpt: "每人每月提取额最高不超过1500元……", validity_status: "现行有效", source_url: "https://example.com/doc" },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1][2]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.findAll('[data-testid="citation-entry"]').length === 2);
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    const groups = sidebar.findAll('[data-testid="citation-group"]');
+    expect(groups).toHaveLength(1); // 同政策合并一组
+    const entries = groups[0].findAll('[data-testid="citation-entry"]');
+    expect(entries).toHaveLength(2);
+    expect(entries[0].text()).toContain("第十八条");
+    expect(entries[1].text()).toContain("第十九条");
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("T010：source_url 空 → 条目标记「链接不可用」，excerpt 仍可见（FR-005）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "郑州市人民政府文件", clause: "第五条", excerpt: "租房提取公积金的，应当提供……", validity_status: "现行有效", source_url: "" }];
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("链接不可用"));
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.text()).toContain("链接不可用");
+    expect(sidebar.text()).toContain("租房提取公积金的，应当提供"); // excerpt 兜底可见
+    expect(sidebar.find('[data-testid="citation-entry-link"]').exists()).toBe(false);
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
 });
