@@ -1,0 +1,89 @@
+import { describe, test, expect } from "vitest";
+import { mount } from "@vue/test-utils";
+import CitationMarkdown, { parseBlocks, parseInline } from "../src/components/CitationMarkdown";
+
+// T005 验证（FR-002）：答案 markdown 轻量渲染器（标题/分点/加粗/段落）+ [n] 点击化
+// - 点击 [n] → 发 citation-locate { n } 事件
+// - 只识别答案流约定格式的 [n]：正文非引用 [数字] 不被误判（宁可少标，宪法 III）
+
+describe("parseInline 行内解析", () => {
+  test("加粗 + 引用标记 + 文本切分", () => {
+    const nodes = parseInline("需缴存满 **3 个月**[1]。");
+    expect(nodes).toEqual([
+      { type: "text", text: "需缴存满 " },
+      { type: "bold", text: "3 个月" },
+      { type: "cite", n: 1 },
+      { type: "text", text: "。" },
+    ]);
+  });
+
+  test("bold 内的 [n] 不点击化（宁可少标）", () => {
+    const nodes = parseInline("**满 3 个月[1]**");
+    expect(nodes.filter((n) => n.type === "cite")).toHaveLength(0);
+  });
+});
+
+describe("parseBlocks 块级解析", () => {
+  test("标题/分点/加粗段落混合", () => {
+    const blocks = parseBlocks("### 材料清单\n- 身份证\n- 无房证明\n\n**注意**：以上材料需原件。");
+    expect(blocks).toEqual([
+      { type: "h3", text: "材料清单" },
+      { type: "ul", items: ["身份证", "无房证明"] },
+      { type: "p", text: "**注意**：以上材料需原件。" },
+    ]);
+  });
+
+  test("编号列表与多级标题", () => {
+    const blocks = parseBlocks("## 结论\n1. 第一条\n2. 第二条");
+    expect(blocks).toEqual([
+      { type: "h2", text: "结论" },
+      { type: "ol", items: ["第一条", "第二条"] },
+    ]);
+  });
+
+  test("空文本 → 无块", () => {
+    expect(parseBlocks("")).toEqual([]);
+  });
+});
+
+describe("CitationMarkdown 组件", () => {
+  test("点击 [n] → citation-locate { n } 事件（FR-002）", async () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "可以提取 [1]。材料见 [2]。" } });
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges).toHaveLength(2);
+    await badges[0].trigger("click");
+    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+    await badges[1].trigger("click");
+    expect(wrapper.emitted("citation-locate")![1]).toEqual([{ n: 2 }]);
+  });
+
+  test("正文非引用 [数字] 不被误判为引用角标", () => {
+    const wrapper = mount(CitationMarkdown, {
+      props: { text: "本政策自[2025]年1月起施行；提取周期为[1]月至[3]月。" },
+    });
+    expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(0);
+  });
+
+  test("markdown 子集渲染：标题/分点/加粗/段落", () => {
+    const wrapper = mount(CitationMarkdown, {
+      props: { text: "### 材料清单\n- 身份证\n**必须**原件\n\n补充说明。" },
+    });
+    expect(wrapper.find("h3").text()).toBe("材料清单");
+    expect(wrapper.findAll("li")).toHaveLength(1);
+    expect(wrapper.find("strong").text()).toBe("必须");
+    expect(wrapper.text()).toContain("补充说明。");
+  });
+
+  test("同一 [n] 出现多次 → 各自可点，事件同 n（Edge Cases）", async () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "可以提取 [1]。也可以 [1]。" } });
+    const badges = wrapper.findAll('[data-testid="citation-badge"]');
+    expect(badges).toHaveLength(2);
+    await badges[1].trigger("click");
+    expect(wrapper.emitted("citation-locate")).toEqual([[{ n: 1 }]]);
+  });
+
+  test("[n] 紧跟句号与行尾均识别（答案流约定格式）", () => {
+    const wrapper = mount(CitationMarkdown, { props: { text: "第一条[1]\n第二条[2]。" } });
+    expect(wrapper.findAll('[data-testid="citation-badge"]')).toHaveLength(2);
+  });
+});
