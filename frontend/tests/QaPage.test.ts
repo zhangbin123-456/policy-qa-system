@@ -134,6 +134,52 @@ describe("QaPage 问答页", () => {
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
 
+  test("T008：无 citations 的答案流 → 侧栏提示「本答案缺少引用，建议谨慎采信」（FR-004）", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "本产品仅覆盖郑州公积金 / 医保 / 落户政策" },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E6%B7%B1%E5%9C%B3%E4%B9%B0%E6%88%BF" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    // 打字机排空 → answer-finalized → 侧栏 guard 判「断言完全无标记」
+    await waitFor(() => wrapper.text().includes("本答案缺少引用，建议谨慎采信"));
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.exists()).toBe(true);
+    expect(sidebar.text()).toContain("本答案缺少引用，建议谨慎采信");
+    expect(sidebar.findAll('[data-testid="citation-entry"]')).toHaveLength(0);
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
+  test("T008：注入 no_marks（?inject_citation=no_marks）→ 侧栏缺引用提示（quickstart §3）", async () => {
+    const refs = [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }];
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "结论 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]),
+    ));
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { search: "?q=%E7%A7%9F%E6%88%BF&inject_citation=no_marks" },
+      writable: true,
+    });
+    const wrapper = mount(QaPage);
+    await waitFor(() => wrapper.text().includes("本答案缺少引用，建议谨慎采信"));
+    const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
+    expect(sidebar.text()).toContain("本答案缺少引用，建议谨慎采信");
+    expect(sidebar.findAll('[data-testid="citation-entry"]')).toHaveLength(0);
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+  });
+
   test("T006：点击答案 [n] → 侧栏定位到对应条目并高亮（FR-002 全链路）", async () => {
     const refs = [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "郑州住房公积金提取管理办法实施细则", clause: "第十八条", excerpt: "职工连续足额缴存满3个月……", validity_status: "现行有效", source_url: "https://example.com/doc" }];
     vi.stubGlobal("fetch", vi.fn(async () =>
