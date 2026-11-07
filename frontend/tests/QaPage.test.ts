@@ -56,9 +56,9 @@ describe("QaPage 问答页", () => {
       value: { search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96%E5%85%AC%E7%A7%AF%E9%87%91" },
       writable: true,
     });
-    const wrapper = mount(QaPage);
+    mount(QaPage);
     await waitFor(() => fetchMock.mock.calls.length > 0);
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body)).question).toBe("租房提取公积金");
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
   });
@@ -297,7 +297,6 @@ describe("QaPage 问答页", () => {
     const badges = wrapper.findAll('[data-testid="citation-badge"]');
     expect(badges).toHaveLength(2);
     // 点第一轮 [1] → 侧栏应切换到第一轮条目（公积金标题）并高亮
-    const wrap = wrapper.find('[data-testid="citation-entry-wrap"]');
     await badges[0].trigger("click");
     await flushPromises();
     await wrapper.vm.$nextTick();
@@ -386,7 +385,7 @@ describe("QaPage 问答页", () => {
 
   test("审查 #6 回归：新一问发送后侧栏立即清空（旧条目不残留到生成期）", async () => {
     let call = 0;
-    let resolveSlow: (v: Response) => void = () => {};
+    let resolveSlow: () => void = () => {};
     vi.stubGlobal("fetch", vi.fn(async () => {
       call++;
       if (call === 1) {
