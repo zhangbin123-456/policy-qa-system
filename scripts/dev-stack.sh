@@ -168,9 +168,12 @@ cmd_status() {
 cmd_selftest() {
   echo "=== dev-stack selftest ==="
   cmd_up || { _fail "selftest: up failed"; cmd_down; exit 1; }
+  # 契约真实性对账（局部前后端②，2026-11-07）：前端 mock 假设 ↔ 后端真实响应字段级 diff
   # 追加断言：降级路径也走真实栈（停 LLM 通道的 backend 实例不在此起——以契约单测覆盖，见 e2e_002.py）
+  "$PY" scripts/contract-diff.py || { _fail "selftest: contract-diff failed"; cmd_down; exit 1; }
+  _ok "selftest: contract-diff green"
   cmd_down
-  _ok "selftest: up + smoke + down all green"
+  _ok "selftest: up + smoke + contract-diff + down all green"
 }
 
 case "${1:-}" in
