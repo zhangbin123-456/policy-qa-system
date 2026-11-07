@@ -19,6 +19,16 @@ function sse(events: Record<string, unknown>[]): Response {
   return new Response(stream, { status: 200 });
 }
 
+/** tsc 门：emitted 载荷类型标注 */
+type FinalizePayload = {
+  refs: unknown[];
+  answer_text: string;
+  msg_index: number;
+  has_citations: boolean;
+  aborted: boolean;
+};
+type CitePayload = { n: number; msg_index: number };
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** poll-retry 等待条件成立（有界轮询，禁固定长 sleep） */
@@ -87,7 +97,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     const wrapper = mount(ChatStream);
     await ask(wrapper, "租房提取公积金需要什么材料");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(String(url)).toBe("/qa");
     expect(init.method).toBe("POST");
     expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
@@ -153,7 +163,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     ]);
     await ask(wrapper, "问题");
     await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
-    const [payload] = wrapper.emitted("answer-finalized")![0];
+    const [payload] = wrapper.emitted("answer-finalized")![0] as unknown as [FinalizePayload];
     expect(payload.refs).toEqual(refs);
     expect(payload.answer_text).toBe("结论 [1]");
   });
@@ -174,7 +184,7 @@ describe("ChatStream 事件渲染与打字机", () => {
       ]);
       await ask(wrapper, "问题");
       await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
-      const [payload] = wrapper.emitted("answer-finalized")![0];
+      const [payload] = wrapper.emitted("answer-finalized")![0] as unknown as [FinalizePayload];
       expect(payload.refs).toHaveLength(1);
       expect(payload.answer_text).toBe("结论 [1] [2]");
       // 渲染区与 finalize 载荷一致：答案区可见 [2]（AC-F2-02 演示画面成立）
@@ -200,7 +210,7 @@ describe("ChatStream 事件渲染与打字机", () => {
       ]);
       await ask(wrapper, "问题");
       await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
-      const [payload] = wrapper.emitted("answer-finalized")![0];
+      const [payload] = wrapper.emitted("answer-finalized")![0] as unknown as [FinalizePayload];
       expect(payload.refs).toEqual([]);
       expect(payload.answer_text).toBe("结论 ");
       // 渲染区与载荷一致：无 [1] 残留、无引用角标
@@ -302,7 +312,7 @@ describe("ChatStream 事件渲染与打字机", () => {
       props: { initialQuestion: "租房提取公积金需要什么材料" },
     });
     await waitFor(() => fetchMock.mock.calls.length > 0);
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.question).toBe("租房提取公积金需要什么材料");
     expect(wrapper.text()).toContain("租房提取公积金需要什么材料");
@@ -327,7 +337,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(wrapper.find('[data-testid="qa-conclusion"]').text()).toContain("[3]");
     // 点击好标记照常发定位事件（审查 #3：载荷含 msg_index）
     await badges[0].trigger("click");
-    const locate = wrapper.emitted("citation-locate")!;
+    const locate = wrapper.emitted("citation-locate")! as unknown as [CitePayload][];
     expect(locate[0][0].n).toBe(1);
     expect(locate[0][0].msg_index).toBe(1); // messages: [user0, assistant1]
   });
@@ -358,7 +368,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     expect(wrapper.emitted("answer-finalized") ?? []).toHaveLength(0);
     // done + 排空后：恰好一次
     await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 1);
-    const [payload] = wrapper.emitted("answer-finalized")![0];
+    const [payload] = wrapper.emitted("answer-finalized")![0] as unknown as [FinalizePayload];
     expect(payload.answer_text).toBe("结论 [1]");
     expect(payload.refs).toHaveLength(1);
   });
@@ -372,7 +382,7 @@ describe("ChatStream 事件渲染与打字机", () => {
     ]);
     await ask(wrapper, "问题");
     await sleep(200); // 排空窗口
-    const finals = wrapper.emitted("answer-finalized")!;
+    const finals = wrapper.emitted("answer-finalized")! as unknown as [FinalizePayload][];
     expect(finals).toHaveLength(1);
     expect(finals[0][0].aborted).toBe(true);
   });
@@ -380,7 +390,7 @@ describe("ChatStream 事件渲染与打字机", () => {
   test("审查批 A 回归：残留打字机 timer 被清——新一问不再收到空 finalize", async () => {
     const LONG = "第一条答案很长很长很长很长很长很长";
     let call = 0;
-    let resolveSlow: (v: Response) => void = () => {};
+    let resolveSlow: () => void = () => {};
     vi.stubGlobal("fetch", vi.fn(async () => {
       call++;
       if (call === 1) {
@@ -408,13 +418,12 @@ describe("ChatStream 事件渲染与打字机", () => {
     await sleep(100); // 残留 tick 窗口（若 timer 未清：空载荷 finalize 会出现）
     // 审查 #3 修复：被打断轮在 finalizeTyping 里发射非空 finalize（turns 快照）；
     // 断言：无空载荷（残留 tick 的特征），且 Q1 finalize 载荷完整
-    for (const [p] of wrapper.emitted("answer-finalized")!) {
+    for (const [p] of wrapper.emitted("answer-finalized")! as unknown as [FinalizePayload][]) {
       expect(p.answer_text.length).toBeGreaterThan(0);
     }
     resolveSlow();
     await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
-    const [payload] = wrapper.emitted("answer-finalized")![0];
-    const finals = wrapper.emitted("answer-finalized")!;
+    const finals = wrapper.emitted("answer-finalized")! as unknown as [FinalizePayload][];
     // 审查 #3：被打断的 Q1 在 finalizeTyping 发射（非空），末次为 Q2
     expect(finals[0][0].answer_text).toBe(LONG);
     expect(finals[finals.length - 1][0].answer_text).toBe("第二条");
@@ -433,13 +442,13 @@ describe("ChatStream 事件渲染与打字机", () => {
     ]);
     await ask(wrapper, "问题");
     const cites = wrapper.emitted("citations")!;
-    const last = cites[cites.length - 1][0];
+    const last = cites[cites.length - 1][0] as unknown as { title: string }[];
     expect(last).toHaveLength(2); // 合并两组（002 跨域每域独立 citations）
     expect(last[0].title).toBe("提取办法");
     expect(last[1].title).toBe("报销办法");
     // answer-finalized 的 refs 同为合并结果
     await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) > 0);
-    const [payload] = wrapper.emitted("answer-finalized")![0];
+    const [payload] = wrapper.emitted("answer-finalized")![0] as unknown as [FinalizePayload];
     expect(payload.refs).toHaveLength(2);
   });
 

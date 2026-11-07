@@ -8,7 +8,7 @@
  * 后接标点/空白/另一标记/行尾）——正文 "[2025]年"、"[1]月" 不点击化
  * （宁可少标，不可标错，宪法 III）。点击发 citation-locate { n }（契约 §2）。
  */
-import { computed, defineComponent, h } from "vue";
+import { computed, defineComponent, h, type VNodeChild } from "vue";
 import { findCitationMarks } from "../lib/citation-guard";
 
 // ---- 行内解析（纯函数，可测） ----
@@ -136,7 +136,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const blocks = computed(() => parseBlocks(props.text));
 
-    const renderNode = (n: InlineNode) => {
+    const renderNode = (n: InlineNode): VNodeChild => {
       if (n.type === "text") return n.text;
       if (n.type === "bold")
         return h("strong", { class: "font-bold text-slate-900" }, renderInlineChildren(n.children));
@@ -152,7 +152,7 @@ export default defineComponent({
       );
     };
     const renderInline = (text: string) => parseInline(text, props.badRefs).map(renderNode);
-    const renderInlineChildren = (nodes: InlineNode[]) => nodes.map(renderNode);
+    const renderInlineChildren = (nodes: InlineNode[]): VNodeChild[] => nodes.map(renderNode);
 
     return () =>
       h(

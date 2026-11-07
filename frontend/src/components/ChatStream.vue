@@ -39,7 +39,15 @@ const emit = defineEmits<{
   citations: [refs: CitationRef[]];
   /** 流完成 + 打字机排空后的最终 { refs, answer_text, msg_index }
    *  msg_index=该轮 assistant 消息在 messages 中的索引（审查 #3 历史轮定位） */
-  "answer-finalized": [payload: { refs: CitationRef[]; answer_text: string; msg_index: number }];
+  "answer-finalized": [
+    payload: {
+      refs: CitationRef[];
+      answer_text: string;
+      msg_index: number; // 审查 #3：历史轮定位用消息身份
+      has_citations: boolean; // 审查 #4：拒答流不判缺引用
+      aborted: boolean; // 审查 #2：error 中断轮只填 turns 快照
+    },
+  ];
   /** 答案 [n] 点击 → 侧栏定位（契约 §2；msg_index 区分多轮，审查 #3） */
   "citation-locate": [payload: { n: number; msg_index: number }];
   /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
