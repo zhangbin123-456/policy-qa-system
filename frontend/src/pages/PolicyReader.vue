@@ -45,7 +45,10 @@ const error = ref("");
 
 onMounted(async () => {
   try {
-    const res = await fetch(`/policies/${encodeURIComponent(docNo.value)}`);
+    // 韧性：8s 超时（与列表页同口径）
+    const res = await fetch(`/policies/${encodeURIComponent(docNo.value)}`, {
+      signal: AbortSignal.timeout(8000),
+    });
     if (res.status === 404) {
       notFound.value = true;
       return;
@@ -76,6 +79,14 @@ const META_ROWS = computed(() => {
 
 <template>
   <div class="min-h-screen bg-slate-50">
+    <!-- 非官方声明顶栏（FR-008 全站，与列表页同源） -->
+    <div class="bg-slate-100 px-6 py-1.5 text-[12px] text-slate-600">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+        <p class="font-medium">
+          非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。
+        </p>
+      </div>
+    </div>
     <main class="mx-auto max-w-4xl px-6 py-6">
       <a
         data-testid="back-link"

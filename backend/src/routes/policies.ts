@@ -30,9 +30,11 @@ export function policiesRoutes(pool: Pool): Hono {
       return c.json({ error: "validity 非法，允许：current / repealed / all" }, 400);
     }
     const page = Math.max(1, intQuery(c.req.query("page"), 1));
-    // 契约 §1：固定 20，预留可配——合法正整数透传，其余回落默认
-    const pageSize = Math.max(1, intQuery(c.req.query("page_size"), 20));
-    const keyword = (c.req.query("keyword") ?? "").trim();
+    // 契约 §1：固定 20，预留可配——合法正整数透传，其余回落默认；
+    // 上限 100（001 top_k 同款钳制，防超大 LIMIT 查询）
+    const pageSize = Math.min(100, Math.max(1, intQuery(c.req.query("page_size"), 20)));
+    // 关键词长度钳制（防超长 ILIKE 拖垮查询）
+    const keyword = (c.req.query("keyword") ?? "").trim().slice(0, 100);
 
     try {
       const result = await queryPolicies(pool, {

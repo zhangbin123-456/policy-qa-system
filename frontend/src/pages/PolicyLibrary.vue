@@ -59,6 +59,8 @@ const counts = ref<Record<(typeof CATEGORIES)[number], number>>({
 const error = ref("");
 /** T012：窄屏筛选器折叠（<768px 默认收起，DESIGN §Layout Tablet/Mobile） */
 const filterOpen = ref(false);
+/** 竞态守卫：后发请求先回时丢弃过期响应（审查：筛选连点错序覆盖） */
+let fetchSeq = 0;
 
 function buildListUrl(cat: string, val: string, p: number): string {
   let url = `/policies?category=${encodeURIComponent(cat)}` +
@@ -70,18 +72,29 @@ function buildListUrl(cat: string, val: string, p: number): string {
 }
 
 async function fetchList(): Promise<void> {
-  const res = await fetch(buildListUrl(category.value, validity.value, page.value));
-  if (!res.ok) {
+  const seq = ++fetchSeq;
+  try {
+    // 韧性：8s 超时（与 002 检索 8s 同口径）
+    const res = await fetch(
+      buildListUrl(category.value, validity.value, page.value),
+      { signal: AbortSignal.timeout(8000) },
+    );
+    const data = (await res.json()) as {
+      items: ListItem[]; total: number; out_of_range: boolean;
+    };
+    if (seq !== fetchSeq) return; // 过期响应丢弃
+    if (!res.ok) {
+      error.value = "加载失败，请稍后重试";
+      return;
+    }
+    items.value = data.items;
+    total.value = data.total;
+    outOfRange.value = data.out_of_range;
+    error.value = "";
+  } catch {
+    if (seq !== fetchSeq) return;
     error.value = "加载失败，请稍后重试";
-    return;
   }
-  const data = (await res.json()) as {
-    items: ListItem[]; total: number; out_of_range: boolean;
-  };
-  items.value = data.items;
-  total.value = data.total;
-  outOfRange.value = data.out_of_range;
-  error.value = "";
 }
 
 /** chips 计数（_2 参考形态）：各分类在现行时效口径下的总数 */

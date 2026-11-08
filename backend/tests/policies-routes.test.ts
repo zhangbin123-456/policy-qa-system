@@ -160,3 +160,20 @@ describe("GET /policies/:doc_no 详情接口", () => {
     expect(body.error).toBe("政策文件不存在");
   });
 });
+
+describe("T013 审查修复：输入钳制（防御性编码）", () => {
+  test("page_size 上限钳制到 100", async () => {
+    const res = await app.request("/policies?page_size=9999");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.page_size).toBe(100);
+  });
+
+  test("keyword 长度钳制到 100", async () => {
+    const long = "长".repeat(200);
+    const res = await app.request("/policies?keyword=" + encodeURIComponent(long));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(0); // 截断后仍无命中，不 500
+  });
+});

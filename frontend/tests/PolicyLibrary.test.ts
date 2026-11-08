@@ -350,3 +350,44 @@ describe("T012 移动端响应式（FR-008 呈现）", () => {
     expect(wrap.classes()).toContain("overflow-x-auto");
   });
 });
+
+describe("T013 审查修复：韧性（超时 + 竞态守卫）", () => {
+  test("fetch 携带超时 signal（AbortSignal）", async () => {
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    const opts = vi.mocked(fetch).mock.calls[0][1] as RequestInit | undefined;
+    expect(opts?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test("筛选连点竞态：后发请求先回，过期响应不覆盖新结果", async () => {
+    const resolvers: Array<(v: unknown) => void> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const p = parseParams(url);
+      if (p.page_size === "1") return json(countBody(0));
+      return new Promise((resolve) => {
+        resolvers.push((v) => resolve(v));
+      });
+    }));
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    const chips = w.findAll('[data-testid="category-chip"]');
+    await chips.find((c) => c.text().includes("医保"))!.trigger("click");
+    await chips.find((c) => c.text().includes("公积金"))!.trigger("click");
+    await flushPromises();
+    // 挂载请求（过期）后回 → 丢弃
+    resolvers[0](json(listBody([ROWS[1]])));
+    await flushPromises();
+    expect(w.text()).not.toContain("旧医保报销办法");
+    // 医保请求（过期）后回 → 丢弃
+    resolvers[1](json(listBody([ROWS[0]])));
+    await flushPromises();
+    expect(w.text()).not.toContain("医保门诊共济实施细则");
+    // 公积金请求（最新）回 → 生效
+    resolvers[2](json(listBody([ROWS[2]])));
+    await flushPromises();
+    expect(w.text()).toContain("公积金贷款额度通知");
+    expect(w.text()).not.toContain("医保门诊共济实施细则");
+  });
+});

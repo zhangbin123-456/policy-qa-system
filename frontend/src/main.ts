@@ -1,4 +1,4 @@
-import { createApp, h, ref, type Component } from "vue";
+import { createApp, h, shallowRef, type Component } from "vue";
 import "element-plus/dist/index.css";
 import "./style.css";
 import QaPage from "./pages/QaPage.vue";
@@ -17,7 +17,8 @@ function currentPage(): Component {
   return QaPage; // 默认与未知路径回问答页
 }
 
-const page = ref<Component>(currentPage());
+// shallowRef：组件对象不转响应式代理（Vue 警告 + 性能开销）
+const page = shallowRef<Component>(currentPage());
 window.addEventListener("hashchange", () => {
   page.value = currentPage();
 });
