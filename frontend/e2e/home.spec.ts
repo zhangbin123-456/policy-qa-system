@@ -43,3 +43,17 @@ test("§1 非官方声明滚动时仍可见（几何断言）", async ({ page })
   expect(Math.abs(box.top)).toBeLessThanOrEqual(1);
   expect(box.bottom).toBeGreaterThan(0);
 });
+
+test("§5 T010：首页日期与 meta 端点值一致（误差 <1 天，FR-007/SC-004）", async ({ page }) => {
+  // 直接消费 meta API 取真实值（同源比对零时区歧义）
+  const meta = await page.request.get("/policies/meta");
+  expect(meta.ok()).toBe(true);
+  const body = await meta.json() as { last_updated: string | null; total: number };
+  expect(body.last_updated).toBeTruthy();
+  await page.goto("/");
+  const shown = await page.locator('[data-testid="last-updated"]').textContent();
+  expect(shown).toContain(body.last_updated!);
+  // 收录数与 meta total 一致（声明条另一状态点）
+  const banner = page.locator('[data-testid="disclaimer-banner"]');
+  await expect(banner).toContainText(`已收录：${body.total} 份政策文件`);
+});
