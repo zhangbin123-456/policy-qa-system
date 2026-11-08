@@ -329,3 +329,24 @@ describe("T011 上位政策标识（FR-009）", () => {
     expect(badges.map((b) => b.text())).toContain("国家");
   });
 });
+
+describe("T012 移动端响应式（FR-008 呈现）", () => {
+  test("筛选器折叠：窄屏默认收起（hidden md:block），切换按钮展开", async () => {
+    const w = await mountPage();
+    const panel = w.find('[data-testid="filter-panel"]');
+    expect(panel.classes()).toContain("hidden");
+    expect(panel.classes()).toContain("md:block");
+    const toggle = w.find('[data-testid="filter-toggle"]');
+    expect(toggle.classes()).toContain("md:hidden");
+    await toggle.trigger("click");
+    expect(panel.classes()).not.toContain("hidden");
+    await toggle.trigger("click");
+    expect(panel.classes()).toContain("hidden");
+  });
+
+  test("列表容器横向滚动包裹（窄屏无页面级横向滚动）", async () => {
+    const w = await mountPage();
+    const wrap = w.find('[data-testid="table-wrap"]');
+    expect(wrap.classes()).toContain("overflow-x-auto");
+  });
+});

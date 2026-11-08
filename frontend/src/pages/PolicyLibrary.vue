@@ -57,6 +57,8 @@ const counts = ref<Record<(typeof CATEGORIES)[number], number>>({
   all: 0, 公积金: 0, 医保: 0, 落户: 0,
 });
 const error = ref("");
+/** T012：窄屏筛选器折叠（<768px 默认收起，DESIGN §Layout Tablet/Mobile） */
+const filterOpen = ref(false);
 
 function buildListUrl(cat: string, val: string, p: number): string {
   let url = `/policies?category=${encodeURIComponent(cat)}` +
@@ -142,8 +144,22 @@ function changePage(): void {
         政策知识库
       </h1>
 
-      <!-- 多维筛选面板（自绘，D8）：分类 chips 带计数 + 时效状态开关 -->
-      <section class="mb-4 rounded-lg border border-slate-200 bg-white p-4">
+      <!-- 多维筛选面板（自绘，D8）：分类 chips 带计数 + 时效状态开关；
+           窄屏折叠（T012：<768px 收起，切换按钮展开） -->
+      <button
+        type="button"
+        data-testid="filter-toggle"
+        class="mb-2 flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 md:hidden"
+        @click="filterOpen = !filterOpen"
+      >
+        <span class="material-symbols-outlined text-[18px]">filter_list</span>
+        筛选条件
+      </button>
+      <section
+        data-testid="filter-panel"
+        class="mb-4 rounded-lg border border-slate-200 bg-white p-4"
+        :class="filterOpen ? 'block' : 'hidden md:block'"
+      >
         <div class="mb-2 flex items-center gap-1.5 text-[13px] text-slate-500">
           <span class="material-symbols-outlined text-[18px] text-[#1E40AF]">filter_list</span>
           分类筛选
@@ -211,12 +227,14 @@ function changePage(): void {
         </div>
       </section>
 
-      <!-- 列表（EP 表格基底，D8）：FR-001 五要素 -->
+      <!-- 列表（EP 表格基底，D8）：FR-001 五要素；overflow-x-auto 包裹
+           （T012：窄屏容器内横向滚动，页面无横向滚动） -->
       <section class="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <div class="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
           <span class="text-[14px] font-semibold text-slate-900">政策条例清单目录</span>
           <span class="font-mono text-[11px] text-slate-500">共匹配 {{ total }} 条</span>
         </div>
+        <div data-testid="table-wrap" class="overflow-x-auto">
         <el-table :data="items" style="width: 100%">
           <el-table-column label="时效状态" width="130">
             <template #default="{ row }">
@@ -263,6 +281,7 @@ function changePage(): void {
             </div>
           </template>
         </el-table>
+        </div>
 
         <!-- 分页（T009，FR-004；EP 分页基底，D8）+ 越界提示 -->
         <div class="flex flex-col items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 md:flex-row">

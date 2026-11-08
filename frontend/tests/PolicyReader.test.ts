@@ -139,3 +139,15 @@ describe("T008 降级路径（FR-007）", () => {
     expect(w.find('[data-testid="clause-no"]').exists()).toBe(true);
   });
 });
+
+describe("T012 移动端响应式", () => {
+  test("元信息栅格窄屏单列（sm:grid-cols-2），窄屏自适应", async () => {
+    window.location.hash = "#/policies/" + encodeURIComponent("郑公积金〔2023〕3号");
+    installFetch(DETAIL);
+    const w = mount(PolicyReader);
+    await flushPromises();
+    const dl = w.find('[data-testid="reader-meta"] dl');
+    expect(dl.classes()).toContain("sm:grid-cols-2");
+    expect(dl.classes()).toContain("grid-cols-1");
+  });
+});
