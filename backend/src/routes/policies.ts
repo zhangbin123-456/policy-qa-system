@@ -20,6 +20,25 @@ function intQuery(raw: string | undefined, fallback: number): number {
 export function policiesRoutes(pool: Pool): Hono {
   const app = new Hono();
 
+  // 005 T002：GET /policies/meta（004 契约 v1.1 §4，005 首页数据更新日期消费）。
+  // 必须注册在 /policies/:doc_no 之前，否则 "meta" 会被文号参数吞掉。
+  app.get("/policies/meta", async (c) => {
+    try {
+      const { rows } = await pool.query<{ last_updated: string | null; n: string }>(
+        `SELECT to_char(max(updated_at), 'YYYY-MM-DD') AS last_updated,
+                count(*) AS n
+         FROM policies`,
+      );
+      return c.json({
+        last_updated: rows[0].last_updated, // 无数据时 to_char(NULL)=null
+        total: Number(rows[0].n),
+      });
+    } catch (e) {
+      console.error("[policies] meta 查询失败:", e);
+      return c.json({ error: "服务暂时不可用，请稍后重试" }, 503);
+    }
+  });
+
   app.get("/policies", async (c) => {
     const category = c.req.query("category") ?? "all";
     if (!CATEGORIES.has(category)) {
