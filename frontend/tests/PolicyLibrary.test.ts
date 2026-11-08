@@ -391,3 +391,17 @@ describe("T013 审查修复：韧性（超时 + 竞态守卫）", () => {
     expect(w.text()).not.toContain("医保门诊共济实施细则");
   });
 });
+
+describe("切片③ 接缝粘合：503→UI 映射（与 fullstack-slice 真栈断言同口径）", () => {
+  test("后端非 2xx → UI 显示「加载失败，请稍后重试」", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: "服务暂时不可用，请稍后重试" }),
+    }) as Response));
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(w.text()).toContain("加载失败，请稍后重试");
+  });
+});

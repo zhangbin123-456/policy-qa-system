@@ -176,13 +176,68 @@ cmd_selftest() {
   _ok "selftest: up + smoke + contract-diff + down all green"
 }
 
+# ---- selftest-004（004 政策库切片：起真栈 → 代理冒烟 → 契约对账 → 503 接缝 → 拆栈） ----
+
+smoke_004() {
+  # 真实消费者路径冒烟：vite 代理 → backend → PG（列表接口经代理）
+  local code body
+  code="$(curl -s -m 15 -o /tmp/smoke-004.json -w '%{http_code}' "http://localhost:$FRONTEND_PORT/policies")"
+  body="$(head -c 60 /tmp/smoke-004.json 2>/dev/null || true)"
+  if [ "$code" = "200" ] && echo "$body" | grep -q '"items"'; then
+    _ok "smoke-004: /policies via proxy ($code)"
+    return 0
+  fi
+  _fail "smoke-004: code=$code body=${body}"
+  return 1
+}
+
+seam_503() {
+  # ③ 接缝粘合：真实 503（backend 连不上 DB）经代理透出错误体
+  echo "=== seam-503 ==="
+  kill_port "$BACKEND_PORT" "backend(real)"
+  (cd backend && POSTGRES_HOST_PORT=1 bun --env-file=../.env src/index.ts \
+    > "$LOG_DIR/backend-broken.log" 2>&1 &)
+  wait_http "http://127.0.0.1:$BACKEND_PORT/policies" "backend(broken)" 15 || {
+    _fail "seam-503: broken backend not up"; return 1
+  }
+  local code body
+  code="$(curl -s -m 20 -o /tmp/seam-503.json -w '%{http_code}' "http://localhost:$FRONTEND_PORT/policies")"
+  body="$(cat /tmp/seam-503.json 2>/dev/null || true)"
+  if [ "$code" = "503" ] && echo "$body" | grep -q "服务暂时不可用"; then
+    _ok "seam-503: proxy 透出 503 + 错误体"
+  else
+    _fail "seam-503: code=$code body=${body:0:80}"
+    kill_port "$BACKEND_PORT" "backend(broken)"
+    return 1
+  fi
+  kill_port "$BACKEND_PORT" "backend(broken)"
+  (cd backend && bun --env-file=../.env --env-file=../.env.local src/index.ts \
+    > "$LOG_DIR/backend.log" 2>&1 &)
+  wait_http "http://127.0.0.1:$BACKEND_PORT/policy-validity/cards" "backend(real restore)" 30 || {
+    _fail "seam-503: real backend restore failed"; return 1
+  }
+  _ok "seam-503: real backend restored"
+}
+
+cmd_selftest_004() {
+  echo "=== dev-stack selftest-004 ==="
+  cmd_up || { _fail "selftest-004: up failed"; cmd_down; exit 1; }
+  smoke_004 || { _fail "selftest-004: smoke failed"; cmd_down; exit 1; }
+  "$PY" scripts/contract-diff-004.py || { _fail "selftest-004: contract-diff-004 failed"; cmd_down; exit 1; }
+  _ok "selftest-004: contract-diff-004 green"
+  seam_503 || { _fail "selftest-004: seam-503 failed"; cmd_down; exit 1; }
+  cmd_down
+  _ok "selftest-004: up + smoke + contract-diff-004 + seam-503 + down all green"
+}
+
 case "${1:-}" in
   up)       cmd_up ;;
   down)     cmd_down "${2:-}" ;;
   status)   cmd_status ;;
   selftest) cmd_selftest ;;
+  selftest-004) cmd_selftest_004 ;;
   *)
-    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest}"
+    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest|selftest-004}"
     exit 1
     ;;
 esac
