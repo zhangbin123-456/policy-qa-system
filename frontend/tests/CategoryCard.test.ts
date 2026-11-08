@@ -51,6 +51,15 @@ describe("CategoryCard", () => {
     }
   });
 
+  test("审查三轮 #3：标题为真实 button（FR-004 键盘可达），点击 emit 一次且不冒泡双重 emit", async () => {
+    const w = mount(CategoryCard, { props: { category: CATEGORY } });
+    const btn = w.find('[data-testid="category-title-btn"]');
+    expect(btn.element.tagName).toBe("BUTTON");
+    expect(btn.text()).toBe("公积金");
+    await btn.trigger("click");
+    expect(w.emitted("category")).toEqual([["公积金"]]); // .stop：仅一次
+  });
+
   test("子类按钮点击不冒泡成卡片跳转（.stop）", async () => {
     const w = mount(CategoryCard, { props: { category: CATEGORY } });
     const sub = w.findAll('[data-testid="subcategory-entry"]')[0];

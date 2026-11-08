@@ -108,6 +108,9 @@ async function mountPage() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // 审查三轮 #2：syncUrl 使点击类测试也写 URL——复位必须文件级
+  // （断言失败也不泄漏给后续测试/describe）
+  window.history.replaceState({}, "", "/");
 });
 
 describe("PolicyLibrary 政策库页", () => {
@@ -331,11 +334,6 @@ describe("T011 上位政策标识（FR-009）", () => {
 });
 
 describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
-  // 审查二轮 #10：URL 复位移入 afterEach（断言失败也不泄漏给后续 describe）
-  afterEach(() => {
-    window.history.replaceState({}, "", "/");
-  });
-
   test("?keyword=提取 → 搜索框预填且首次列表请求带 keyword", async () => {
     window.history.replaceState({}, "", "/policies?keyword=" + encodeURIComponent("提取"));
     installFetch();
@@ -391,6 +389,45 @@ describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
       .map((c) => String(c[0]))
       .filter((u) => u.includes("page_size=20"));
     expect(listCalls[0]).toContain("validity=current");
+  });
+
+  test("审查三轮 #2：筛选变化 replaceState 同步 URL（F5 可恢复）", async () => {
+    window.history.replaceState({}, "", "/policies");
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    // 切分类（chip 文本含计数，用 contains 匹配）
+    const catChip = w.findAll('[data-testid="category-chip"]')
+      .find((c) => c.text().includes("医保"));
+    expect(catChip).toBeDefined();
+    await catChip!.trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("category=" + encodeURIComponent("医保"));
+    // 切时效
+    const valChip = w.findAll('[data-testid="validity-chip"]')
+      .find((c) => c.text().includes("全部时效"));
+    expect(valChip).toBeDefined();
+    await valChip!.trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("validity=all");
+    // 搜索
+    await w.find('[data-testid="search-input"]').setValue("贷款");
+    await w.find('[data-testid="search-btn"]').trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("keyword=" + encodeURIComponent("贷款"));
+  });
+
+  test("审查三轮 #2：?page=N 挂载恢复页码", async () => {
+    window.history.replaceState({}, "", "/policies?page=3");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("page=3");
   });
 
   test("无 ?keyword= → 搜索框空（004 回归）", async () => {

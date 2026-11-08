@@ -192,4 +192,39 @@ describe("审查修复（2026-11-08 code-review 批次）", () => {
       cleanup();
     }
   });
+
+  test("审查三轮 #1：hashchange 迁移用 replaceState 不 push（后退可越过、历史不膨胀）", () => {
+    window.history.replaceState({}, "", "/");
+    const { route, cleanup } = initRouter();
+    try {
+      window.location.hash = "#/policies"; // 赋值本身 push 一条（浏览器行为）
+      const lenAfterHash = window.history.length;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      expect(window.location.pathname).toBe("/policies");
+      expect(route.value.comp).toBe(PolicyLibrary);
+      // handler 用 replaceState 迁移：历史长度不再增长
+      expect(window.history.length).toBe(lenAfterHash);
+    } finally {
+      window.location.hash = "";
+      cleanup();
+    }
+  });
+
+  test("审查三轮 #4：popstate 到达新页也回顶（与 navigate 同口径）", async () => {
+    window.history.replaceState({}, "", "/");
+    const { cleanup } = initRouter();
+    const calls: number[] = [];
+    const orig = window.scrollTo;
+    window.scrollTo = ((_x: number, y: number) => { calls.push(y); }) as typeof window.scrollTo;
+    try {
+      navigate("/policies");
+      calls.length = 0;
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(calls).toEqual([0]);
+    } finally {
+      window.scrollTo = orig;
+      cleanup();
+    }
+  });
 });

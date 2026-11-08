@@ -12,6 +12,7 @@ import { onMounted, ref } from "vue";
 import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
 import ValidityBadge from "../components/ValidityBadge.vue";
 import { linkNavigate } from "../router";
+import { getSearchParam } from "../lib/url-param";
 
 type ListItem = {
   doc_no: string;
@@ -37,42 +38,35 @@ const VALIDITIES = [
 
 /** 005 契约：/policies?category=公积金 → 预选分类（时效仍默认现行有效） */
 function initialCategory(): (typeof CATEGORIES)[number] {
-  const m = /[?&]category=([^&]+)/.exec(window.location.search);
-  if (!m) return "all";
-  try {
-    const v = decodeURIComponent(m[1]);
-    return CATEGORIES.includes(v as (typeof CATEGORIES)[number]) ? (v as (typeof CATEGORIES)[number]) : "all";
-  } catch {
-    return "all";
-  }
+  const v = getSearchParam("category");
+  if (v === null || v === "") return "all";
+  return CATEGORIES.includes(v as (typeof CATEGORIES)[number]) ? (v as (typeof CATEGORIES)[number]) : "all";
 }
 
 /** 005 T009：/policies?keyword=提取 → 预填搜索框（004 契约 §3 既有参数，URL 读取由 005 补） */
 function initialKeyword(): string {
-  const m = /[?&]keyword=([^&]*)/.exec(window.location.search);
-  if (!m || !m[1]) return "";
-  try {
-    return decodeURIComponent(m[1]).slice(0, 100); // 与接口钳制同口径
-  } catch {
-    return "";
-  }
+  const v = getSearchParam("keyword");
+  return (v ?? "").slice(0, 100); // 与接口钳制同口径
 }
 
 /** 005 T009：/policies?validity=all → 预选时效（子类跳转裁决口径；非法值回落 current） */
 function initialValidity(): (typeof VALIDITIES)[number]["value"] {
-  const m = /[?&]validity=([^&]+)/.exec(window.location.search);
-  if (!m) return "current";
-  try {
-    const v = decodeURIComponent(m[1]);
-    return VALIDITIES.some((x) => x.value === v) ? (v as (typeof VALIDITIES)[number]["value"]) : "current";
-  } catch {
-    return "current";
-  }
+  const v = getSearchParam("validity");
+  if (v === null) return "current";
+  return VALIDITIES.some((x) => x.value === v) ? (v as (typeof VALIDITIES)[number]["value"]) : "current";
+}
+
+/** 审查三轮 #2：?page=N 恢复（筛选回写 URL 后 F5 恢复页码；非法回落 1） */
+function initialPage(): number {
+  const v = getSearchParam("page");
+  if (v === null || v === "") return 1;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? n : 1;
 }
 
 const category = ref<(typeof CATEGORIES)[number]>(initialCategory());
 const validity = ref<(typeof VALIDITIES)[number]["value"]>(initialValidity());
-const page = ref(1);
+const page = ref(initialPage());
 const keyword = ref(initialKeyword());
 const items = ref<ListItem[]>([]);
 const total = ref(0);
@@ -137,10 +131,23 @@ onMounted(() => {
   void fetchCounts();
 });
 
+/** 审查三轮 #2：筛选/分页变化 replaceState 同步 URL（F5/前进后退按 URL 恢复，
+ *  状态不静默丢失；key 重挂载机制下 popstate 重跑 setup 即恢复） */
+function syncUrl(): void {
+  const q = new URLSearchParams();
+  if (category.value !== "all") q.set("category", category.value);
+  if (validity.value !== "current") q.set("validity", validity.value);
+  if (page.value > 1) q.set("page", String(page.value));
+  if (keyword.value.trim()) q.set("keyword", keyword.value.trim());
+  const qs = q.toString();
+  window.history.replaceState({}, "", "/policies" + (qs ? "?" + qs : ""));
+}
+
 function selectCategory(c: (typeof CATEGORIES)[number]): void {
   if (category.value === c) return;
   category.value = c;
   page.value = 1;
+  syncUrl();
   void fetchList();
 }
 
@@ -148,16 +155,19 @@ function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
   if (validity.value === v) return;
   validity.value = v;
   page.value = 1;
+  syncUrl();
   void fetchList();
   void fetchCounts();
 }
 
 function doSearch(): void {
   page.value = 1;
+  syncUrl();
   void fetchList();
 }
 
 function changePage(): void {
+  syncUrl();
   void fetchList();
 }
 </script>

@@ -56,3 +56,19 @@ test("§6 窄屏：无横向滚动（scrollWidth ≤ innerWidth）", async ({ pa
     document.documentElement.scrollWidth - window.innerWidth);
   expect(over).toBeLessThanOrEqual(1);
 });
+
+test("审查三轮 #5：极窄屏（320px）固定 header 不遮挡 hero 标题（几何断言）", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  const boxes = await page.evaluate(() => {
+    const header = document.querySelector('[data-testid="disclaimer-banner"]');
+    const h1 = document.querySelector("main h1");
+    if (!header || !h1) return null;
+    const hr = header.getBoundingClientRect();
+    const r = h1.getBoundingClientRect();
+    return { headerBottom: hr.bottom, titleTop: r.top };
+  });
+  expect(boxes).not.toBeNull();
+  // main 补偿必须 ≥ 固定 header 高度（声明条换行增高时也不遮挡）
+  expect(boxes!.titleTop).toBeGreaterThanOrEqual(boxes!.headerBottom);
+});

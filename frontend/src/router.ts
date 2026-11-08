@@ -97,12 +97,19 @@ export function initRouter(): { route: ShallowRef<RouteState>; cleanup: () => vo
 }
 
 function onPopState(): void {
+  // 审查三轮 #4：与 navigate 同口径——前进/后退到达新页也回顶
+  // （浏览器 scrollRestoration 会把旧偏移恢复到历史条目上）
+  window.scrollTo(0, 0);
   route.value = buildRoute();
 }
 
 function onHashChange(): void {
   const h = window.location.hash;
   if (h.startsWith("#/")) {
-    navigate(h.slice(1));
+    // 审查三轮 #1：replaceState 迁移（同 migrateHash 语义），不能用
+    // push 型 navigate——否则后退落到 hash 条目时再次触发并再 push，
+    // 后退键永远越不过；同路径时 no-op 守卫也不残留 hash
+    window.history.replaceState({}, "", h.slice(1));
+    route.value = buildRoute();
   }
 }

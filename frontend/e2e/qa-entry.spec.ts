@@ -17,7 +17,11 @@ async function expectAutoAsk(page: import("@playwright/test").Page, question: st
     .not.toContainText("输入问题开始查询", { timeout: 30000 });
 }
 
-test("§2 T006：/qa?q= 自动填入并提交（流式回答出现）", async ({ page }) => {
+// 审查三轮 #10：真实 LLM 付费请求守卫——CI/无 key 环境设 E2E_SKIP_LIVE_QA=1
+// 跳过这 3 条（其余断言走 mock 无费用）；本地收口默认跑（成本 <0.01 元/次）
+const liveQa = process.env.E2E_SKIP_LIVE_QA === "1" ? test.skip : test;
+
+liveQa("§2 T006：/qa?q= 自动填入并提交（流式回答出现）", async ({ page }) => {
   await page.goto("/qa?q=" + encodeURIComponent("租房提取公积金需要什么材料"));
   await expectAutoAsk(page, "租房提取公积金需要什么材料");
 });
@@ -31,7 +35,7 @@ test("§2 T006 回归：无 ?q= 进入问答页不自动提交", async ({ page }
     .toContainText("输入问题开始查询");
 });
 
-test("§2 T007：首页搜索提交 → 直达问答自动提问（FR-002）", async ({ page }) => {
+liveQa("§2 T007：首页搜索提交 → 直达问答自动提问（FR-002）", async ({ page }) => {
   await page.goto("/");
   await page.locator('[data-testid="home-search-input"]')
     .fill("租房提取公积金需要什么材料");
@@ -53,7 +57,7 @@ test("§2 T007：空/纯符号提交 → 提示「请输入政策问题」且不
   expect(new URL(page.url()).pathname).toBe("/");
 });
 
-test("§3 T007：高频问题点击 → 等价搜索提交（FR-003）", async ({ page }) => {
+liveQa("§3 T007：高频问题点击 → 等价搜索提交（FR-003）", async ({ page }) => {
   await page.goto("/");
   await page.locator('[data-testid="faq-item"]').nth(1).click(); // 离职后公积金怎么提取？
   await expect(page).toHaveURL(/\/qa$/);

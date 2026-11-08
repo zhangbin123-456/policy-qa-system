@@ -24,7 +24,7 @@ const emit = defineEmits<{
 <template>
   <div
     data-testid="category-card"
-    class="cursor-pointer rounded-lg border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+    class="cursor-pointer rounded-md border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
     @click="emit('category', category.name)"
   >
     <div class="flex items-center gap-3">
@@ -34,7 +34,18 @@ const emit = defineEmits<{
       >
         <span class="material-symbols-outlined text-[26px]">{{ category.icon }}</span>
       </span>
-      <h3 class="text-lg font-semibold text-slate-900">{{ category.name }}</h3>
+      <!-- 审查三轮 #3：标题为真实 button——FR-004 卡片级跳转的键盘可达路径
+           （键盘/读屏可触发 category 跳转）；.stop 防与卡片根 @click 双重 emit -->
+      <h3 class="text-xl font-semibold text-slate-900">
+        <button
+          type="button"
+          data-testid="category-title-btn"
+          class="text-left text-xl font-semibold text-slate-900 hover:text-[#1D4ED8] focus:outline-none"
+          @click.stop="emit('category', category.name)"
+        >
+          {{ category.name }}
+        </button>
+      </h3>
     </div>
 
     <!-- 子类词表入口（点击跳政策库 keyword 预填；.stop 不冒泡） -->
@@ -43,7 +54,7 @@ const emit = defineEmits<{
         <button
           type="button"
           data-testid="subcategory-entry"
-          class="rounded bg-slate-100 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:bg-slate-200 hover:text-[#1D4ED8]"
+          class="rounded bg-slate-100 px-3 py-1 text-sm text-slate-700 transition-colors hover:bg-slate-200 hover:text-[#1D4ED8]"
           @click.stop="emit('subcategory', sub)"
         >
           {{ sub }}

@@ -71,20 +71,20 @@ function goSubcategory(word: string): void {
       data-testid="disclaimer-banner"
       class="fixed top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur-md"
     >
-      <div class="border-b border-slate-100 bg-slate-50 px-6 py-1.5">
+      <div class="border-b border-slate-100 bg-slate-50 px-6 py-1">
         <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          <p class="flex items-center gap-1.5 text-xs text-slate-600">
+          <p class="flex items-center gap-1 text-xs text-slate-600">
             <span class="material-symbols-outlined text-[16px] text-[#006398]" aria-hidden="true">info</span>
             <span class="font-medium">非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。</span>
           </p>
           <p class="flex items-center gap-4 font-mono text-xs text-slate-600">
-            <span class="inline-flex items-center gap-1.5">
+            <span class="inline-flex items-center gap-1">
               <span class="h-1.5 w-1.5 rounded-full bg-[#006398]" aria-hidden="true"></span>
               <span data-testid="last-updated">
                 更新日期：{{ lastUpdated || "暂无数据" }}
               </span>
             </span>
-            <span class="inline-flex items-center gap-1.5">
+            <span class="inline-flex items-center gap-1">
               <span class="h-1.5 w-1.5 rounded-full bg-[#1E40AF]" aria-hidden="true"></span>
               <span v-if="total > 0">已收录：{{ total }} 份政策文件</span>
               <span v-else>已收录：暂无</span>
@@ -94,13 +94,13 @@ function goSubcategory(word: string): void {
       </div>
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <div class="flex items-center gap-3">
-          <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-[#1E40AF] text-white shadow-sm" aria-hidden="true">
+          <span class="flex h-10 w-10 items-center justify-center rounded-md bg-[#1E40AF] text-white shadow-sm" aria-hidden="true">
             <span class="material-symbols-outlined text-[24px]">gavel</span>
           </span>
           <div class="flex flex-col">
             <span class="flex items-center gap-2">
               <span class="text-base font-semibold tracking-tight text-[#1E40AF]">郑州政策问答</span>
-              <span class="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">非官方 · 求职项目</span>
+              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 求职项目</span>
             </span>
             <span class="hidden text-xs text-slate-500 sm:inline">公积金 · 医保 · 落户政策，官方原文溯源与时效核验</span>
           </div>
@@ -122,10 +122,10 @@ function goSubcategory(word: string): void {
       </div>
     </header>
 
-    <main class="mx-auto max-w-6xl px-6 pb-16 pt-36">
+    <main class="mx-auto max-w-6xl px-6 pb-16 pt-44">
       <!-- hero：标题 + 大搜索框 -->
       <section class="flex flex-col items-center text-center">
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">
+        <h1 class="text-[28px] font-bold tracking-tight text-slate-900">
           郑州本地政策智能问答
         </h1>
         <p class="mt-2 max-w-2xl text-base text-slate-600">
@@ -134,7 +134,7 @@ function goSubcategory(word: string): void {
 
         <!-- ② 大搜索框（T007 交互：提交跳 /qa?q=，空/纯符号提示） -->
         <form
-          class="mt-6 flex w-full max-w-3xl items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm"
+          class="mt-6 flex w-full max-w-3xl items-center gap-2 rounded-md border border-slate-200 bg-white p-2 shadow-sm"
           @submit.prevent="onSearchSubmit"
         >
           <span class="material-symbols-outlined pl-2 text-[24px] text-[#1E40AF]" aria-hidden="true">search</span>
@@ -149,7 +149,7 @@ function goSubcategory(word: string): void {
           <button
             type="submit"
             data-testid="home-search-btn"
-            class="shrink-0 rounded-md bg-[#1E40AF] px-6 py-2.5 text-base font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+            class="shrink-0 rounded-md bg-[#1E40AF] px-6 py-2 text-base font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
           >
             智能研判
           </button>
