@@ -18,10 +18,14 @@ import PolicyReader from "./pages/PolicyReader.vue";
 const page: ShallowRef<Component> = shallowRef(resolvePath(window.location.pathname));
 
 function resolvePath(pathname: string): Component {
-  const policiesDoc = /^\/policies\/(.+)$/.exec(pathname);
+  // 尾斜杠归一（/policies/ ≡ /policies；审查 9）
+  const p = (pathname.replace(/\/+$/, "") || "/");
+  // API 路径不当阅读页文号（/policies/meta 是 meta 端点；审查 3）
+  if (p === "/policies/meta") return PolicyLibrary;
+  const policiesDoc = /^\/policies\/(.+)$/.exec(p);
   if (policiesDoc) return PolicyReader;
-  if (pathname === "/policies") return PolicyLibrary;
-  if (pathname === "/qa") return QaPage;
+  if (p === "/policies") return PolicyLibrary;
+  if (p === "/qa") return QaPage;
   return HomePage; // "/" 与未知路径
 }
 
@@ -30,16 +34,28 @@ export function currentPath(): string {
   return window.location.pathname + window.location.search;
 }
 
-/** 编程式导航：pushState 后同步切换组件（SPA 内跳转，无整页刷新） */
+/** 编程式导航：pushState 后同步切换组件（SPA 内跳转，无整页刷新）
+ *  同 URL no-op（防双击写重复历史条目，审查 5）；跨页回顶（审查 8） */
 export function navigate(url: string): void {
+  if (currentPath() === url) return;
   window.history.pushState({}, "", url);
+  window.scrollTo(0, 0);
   page.value = resolvePath(window.location.pathname);
+}
+
+/** 旧 hash 链接/书签迁移：#/xxx → /xxx（004 时代的 URL 形态；审查 10） */
+function migrateHash(): void {
+  const h = window.location.hash;
+  if (h.startsWith("#/")) {
+    window.history.replaceState({}, "", h.slice(1));
+  }
 }
 
 let inited = false;
 
-/** 初始化路由：绑定 popstate（浏览器前进/后退）并按当前 URL 同步组件 */
+/** 初始化路由：迁移旧 hash → 绑定 popstate（浏览器前进/后退）并按当前 URL 同步组件 */
 export function initRouter(): { page: ShallowRef<Component>; cleanup: () => void } {
+  migrateHash();
   page.value = resolvePath(window.location.pathname);
   if (!inited) {
     inited = true;

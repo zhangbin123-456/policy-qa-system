@@ -45,4 +45,23 @@ describe("CategoryCard", () => {
     expect(w.attributes("role")).toBe("button");
     expect(w.attributes("tabindex")).toBe("0");
   });
+
+  test("审查 2：子类按钮键盘事件不冒泡成卡片跳转（Space/Enter）", async () => {
+    const w = mount(CategoryCard, { props: { category: CATEGORY } });
+    const sub = w.findAll('[data-testid="subcategory-entry"]')[0];
+    await sub.trigger("keydown", { key: " " });
+    await sub.trigger("keydown", { key: "Enter" });
+    expect(w.emitted("category")).toBeUndefined();
+    // 子类自身按钮的 click（键盘激活原生触发）仍 emit subcategory
+    await sub.trigger("click");
+    expect(w.emitted("subcategory")).toEqual([["提取"]]);
+  });
+
+  test("审查 2：卡片自身键盘 Enter/Space 触发 category 跳转", async () => {
+    const w = mount(CategoryCard, { props: { category: CATEGORY } });
+    await w.trigger("keydown", { key: "Enter" });
+    expect(w.emitted("category")).toEqual([["公积金"]]);
+    await w.trigger("keydown", { key: " " });
+    expect(w.emitted("category")).toEqual([["公积金"], ["公积金"]]);
+  });
 });

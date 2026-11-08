@@ -50,26 +50,39 @@ describe("QaPage 问答页", () => {
       ]),
     );
     vi.stubGlobal("fetch", fetchMock);
-    // 模拟 URL ?q= 参数
-    const originalLocation = window.location;
-    Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96%E5%85%AC%E7%A7%AF%E9%87%91" },
-      writable: true,
-    });
+    // 真实 history URL（QaPage 挂载后会 replaceState 清 query）
+    window.history.replaceState({}, "", "/qa?q=" + encodeURIComponent("租房提取公积金"));
     mount(QaPage);
     await waitFor(() => fetchMock.mock.calls.length > 0);
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body)).question).toBe("租房提取公积金");
-    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    // 审查 1：提交后 query 被清除（刷新/前进后退不重复付费提问）
+    expect(window.location.search).toBe("");
+    window.history.replaceState({}, "", "/");
+  });
+
+  test("审查 11：纯符号 ?q= 视为无参数不自动提交（契约防御性处理）", async () => {
+    const fetchMock = vi.fn(async () => sse([]));
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState({}, "", "/qa?q=" + encodeURIComponent("？？！！"));
+    mount(QaPage);
+    await flushPromises();
+    await sleep(30);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // 无效问题同样清 query（不留垃圾 URL）
+    expect(window.location.search).toBe("");
+    window.history.replaceState({}, "", "/");
   });
 
   test("无 ?q= 参数：不自动提交", async () => {
     const fetchMock = vi.fn(async () => sse([]));
     vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState({}, "", "/qa");
     mount(QaPage);
     await flushPromises();
     await sleep(30);
     expect(fetchMock).not.toHaveBeenCalled();
+    window.history.replaceState({}, "", "/");
   });
 
   test("状态块随事件出现：disclaimer 提示块渲染", async () => {

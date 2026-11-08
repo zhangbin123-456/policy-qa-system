@@ -95,4 +95,22 @@ describe("GET /policies/meta 端点", () => {
     const body = await res.json();
     expect(body.total).toBe(3);
   });
+
+  test("审查 4：时区口径——UTC 深夜入库显示中国日期（Asia/Shanghai）", async () => {
+    // 北京时间 2026-11-09 07:30 = UTC 2026-11-08 23:30：last_updated 必须是 11-09
+    await pool.query(
+      `INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,
+         source_url, domain, policy_level, attachment_kind, content_md, raw_meta,
+         updated_at)
+       VALUES
+        ('时区四号', '郑时区〔2026〕4号', '郑州住房公积金管理中心',
+         '2026-11-09', '现行有效', 'https://e.com/tz4', '公积金', '市',
+         'text', '第一条。', '{"attachments":[]}',
+         '2026-11-08 23:30:00+00')`,
+    );
+    const res = await app.request("/policies/meta");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.last_updated).toBe("2026-11-09");
+  });
 });

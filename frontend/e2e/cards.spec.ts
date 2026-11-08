@@ -24,6 +24,7 @@ test("§4 T008：点击「医保」卡片 → 政策库预选医保（时效仍�
 });
 
 test("§4 T009：9 个子类入口命中率点检（每类结果非空）", async ({ page }) => {
+  test.setTimeout(90000); // 审查 14：9 轮整页往返，负载下 30s 默认预算不足
   const EXPECTED: Record<string, string> = {
     "提取": "提取",
     "贷款": "贷款",

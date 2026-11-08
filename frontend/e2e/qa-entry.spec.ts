@@ -36,7 +36,8 @@ test("§2 T007：首页搜索提交 → 直达问答自动提问（FR-002）", a
   await page.locator('[data-testid="home-search-input"]')
     .fill("租房提取公积金需要什么材料");
   await page.locator('[data-testid="home-search-btn"]').click();
-  await expect(page).toHaveURL(/\/qa\?q=/);
+  // 跳转问答页（审查 1：QaPage 挂载后清 ?q= 防重复付费提问，URL 为 /qa）
+  await expect(page).toHaveURL(/\/qa$/);
   await expectAutoAsk(page, "租房提取公积金需要什么材料");
 });
 
@@ -55,6 +56,6 @@ test("§2 T007：空/纯符号提交 → 提示「请输入政策问题」且不
 test("§3 T007：高频问题点击 → 等价搜索提交（FR-003）", async ({ page }) => {
   await page.goto("/");
   await page.locator('[data-testid="faq-item"]').nth(1).click(); // 离职后公积金怎么提取？
-  await expect(page).toHaveURL(/\/qa\?q=/);
+  await expect(page).toHaveURL(/\/qa$/);
   await expectAutoAsk(page, "离职后公积金怎么提取？");
 });

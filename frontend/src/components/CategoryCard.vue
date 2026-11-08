@@ -8,11 +8,20 @@
  */
 import type { CategoryConfig } from "../config/home-config";
 
-defineProps<{ category: CategoryConfig }>();
+const props = defineProps<{ category: CategoryConfig }>();
 const emit = defineEmits<{
   category: [name: string];
   subcategory: [word: string];
 }>();
+
+/** 审查 2：键盘事件只响应卡片自身（子类按钮冒泡的 Enter/Space 不触发卡片跳转） */
+function onCardKeydown(e: KeyboardEvent): void {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault(); // div role=button 无原生按键行为，防 Space 滚动页面
+    emit("category", props.category.name);
+  }
+}
 </script>
 
 <template>
@@ -22,8 +31,7 @@ const emit = defineEmits<{
     tabindex="0"
     class="cursor-pointer rounded-lg border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
     @click="emit('category', category.name)"
-    @keydown.enter="emit('category', category.name)"
-    @keydown.space.prevent="emit('category', category.name)"
+    @keydown="onCardKeydown"
   >
     <div class="flex items-center gap-3">
       <span

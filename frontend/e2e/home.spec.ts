@@ -51,8 +51,9 @@ test("§5 T010：首页日期与 meta 端点值一致（误差 <1 天，FR-007/S
   const body = await meta.json() as { last_updated: string | null; total: number };
   expect(body.last_updated).toBeTruthy();
   await page.goto("/");
-  const shown = await page.locator('[data-testid="last-updated"]').textContent();
-  expect(shown).toContain(body.last_updated!);
+  // 审查 13：用自动重试断言（非一次性 textContent——与 onMounted meta fetch 竞态防 flake）
+  await expect(page.locator('[data-testid="last-updated"]'))
+    .toContainText(body.last_updated!);
   // 收录数与 meta total 一致（声明条另一状态点）
   const banner = page.locator('[data-testid="disclaimer-banner"]');
   await expect(banner).toContainText(`已收录：${body.total} 份政策文件`);

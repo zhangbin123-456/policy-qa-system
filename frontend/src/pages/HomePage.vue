@@ -17,6 +17,7 @@ import { onMounted, ref } from "vue";
 import CategoryCard from "../components/CategoryCard.vue";
 import FaqList from "../components/FaqList.vue";
 import { homeConfig } from "../config/home-config";
+import { isValidQuestion } from "../lib/question";
 import { navigate } from "../router";
 
 const lastUpdated = ref("");
@@ -40,7 +41,7 @@ onMounted(async () => {
 /** 搜索提交（FR-002）：空/纯符号 → 提示"请输入政策问题"且不跳转 */
 function onSearchSubmit(): void {
   const q = searchText.value.trim();
-  if (!q || !/[0-9A-Za-z一-鿿]/.test(q)) {
+  if (!isValidQuestion(q)) {
     searchHint.value = "请输入政策问题";
     return;
   }
@@ -106,11 +107,16 @@ function goSubcategory(word: string): void {
         </div>
         <nav class="flex items-center gap-6 text-sm" aria-label="站内导航">
           <span class="font-semibold text-[#1E40AF]" aria-current="page">首页</span>
-          <a href="/qa" class="text-slate-600 transition-colors hover:text-slate-900">AI 政策问答</a>
+          <a
+            href="/qa"
+            class="text-slate-600 transition-colors hover:text-slate-900"
+            @click.prevent="navigate('/qa')"
+          >智能政策问答</a>
           <a
             data-testid="library-entry"
             href="/policies"
             class="text-slate-600 transition-colors hover:text-slate-900"
+            @click.prevent="navigate('/policies')"
           >政策库</a>
         </nav>
       </div>
@@ -120,7 +126,7 @@ function goSubcategory(word: string): void {
       <!-- hero：标题 + 大搜索框 -->
       <section class="flex flex-col items-center text-center">
         <h1 class="text-3xl font-bold tracking-tight text-slate-900">
-          郑州本地政策 AI 问答
+          郑州本地政策智能问答
         </h1>
         <p class="mt-2 max-w-2xl text-base text-slate-600">
           公积金 / 医保 / 落户 · 官方条款精确溯源 · 时效状态严密审核

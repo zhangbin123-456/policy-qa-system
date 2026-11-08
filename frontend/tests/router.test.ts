@@ -81,3 +81,71 @@ describe("navigate 编程式导航", () => {
     expect(currentPath()).toBe("/policies?category=" + encodeURIComponent("医保"));
   });
 });
+
+describe("审查修复（2026-11-08 code-review 批次）", () => {
+  test("审查 5：navigate 同 URL 不重复写历史（双击防重复条目）", () => {
+    window.history.replaceState({}, "", "/");
+    const { cleanup } = initRouter();
+    try {
+      navigate("/qa?q=x");
+      const len = window.history.length;
+      navigate("/qa?q=x"); // 同 URL 应 no-op
+      expect(window.history.length).toBe(len);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("审查 8：navigate 后 scrollTo(0,0)（跨页回顶）", () => {
+    window.history.replaceState({}, "", "/");
+    const { cleanup } = initRouter();
+    const calls: number[] = [];
+    const orig = window.scrollTo;
+    window.scrollTo = ((_x: number, y: number) => { calls.push(y); }) as typeof window.scrollTo;
+    try {
+      navigate("/policies");
+      expect(calls).toEqual([0]);
+    } finally {
+      window.scrollTo = orig;
+      cleanup();
+    }
+  });
+
+  test("审查 9：尾斜杠归一（/policies/ 与 /qa/ 不当未知路径）", () => {
+    for (const [path, comp] of [
+      ["/policies/", PolicyLibrary],
+      ["/qa/", QaPage],
+    ] as const) {
+      window.history.replaceState({}, "", path);
+      const { page, cleanup } = initRouter();
+      try {
+        expect(page.value).toBe(comp);
+      } finally {
+        cleanup();
+      }
+    }
+  });
+
+  test("审查 3：/policies/meta 不当阅读页文号（API 路径 → 政策库）", () => {
+    window.history.replaceState({}, "", "/policies/meta");
+    const { page, cleanup } = initRouter();
+    try {
+      expect(page.value).toBe(PolicyLibrary);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("审查 10：旧 hash 链接迁移（#/policies → /policies）", () => {
+    window.history.replaceState({}, "", "/");
+    window.location.hash = "#/policies";
+    const { page, cleanup } = initRouter();
+    try {
+      expect(window.location.pathname).toBe("/policies");
+      expect(page.value).toBe(PolicyLibrary);
+    } finally {
+      window.location.hash = "";
+      cleanup();
+    }
+  });
+});

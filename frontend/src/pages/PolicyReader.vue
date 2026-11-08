@@ -11,6 +11,7 @@
 import { computed, onMounted, ref } from "vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
 import PolicyMarkdown from "../components/PolicyMarkdown";
+import { navigate } from "../router";
 
 type Detail = {
   doc_no: string;
@@ -92,6 +93,7 @@ const META_ROWS = computed(() => {
         data-testid="back-link"
         class="mb-3 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
         href="/policies"
+        @click.prevent="navigate('/policies')"
       >
         <span class="material-symbols-outlined text-[16px]">arrow_back</span>
         返回政策库
@@ -160,6 +162,7 @@ const META_ROWS = computed(() => {
             <a
               class="font-mono font-semibold underline"
               :href="'/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
+              @click.prevent="navigate('/policies/' + encodeURIComponent(detail.supersedes.doc_no))"
             >
               {{ detail.supersedes.doc_no }}
             </a>

@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe("PolicyReader 政策阅读页", () => {
   test("元信息区：发文机关/文号/发布日期/施行日期/时效角标/政策层级（FR-006）", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     const meta = w.find('[data-testid="reader-meta"]');
     expect(meta.text()).toContain("郑州住房公积金管理中心");
     expect(meta.text()).toContain("郑公积金〔2023〕3号");
@@ -65,20 +65,20 @@ describe("PolicyReader 政策阅读页", () => {
   });
 
   test("已修订政策显示现行版本信息（001 FR-009）", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     expect(w.text()).toContain("现行版本");
     expect(w.text()).toContain("郑公积金〔2025〕1号");
     expect(w.text()).toContain("公积金贷款额度通知");
   });
 
   test("全文经 PolicyMarkdown 渲染（含条款号等宽）", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     expect(w.find('[data-testid="clause-no"]').exists()).toBe(true);
     expect(w.text()).toContain("基数内容");
   });
 
   test("文号/日期等宽样式（D7）", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     const docNo = w.find('[data-testid="reader-docno"]');
     expect(docNo.classes()).toContain("font-mono");
     const date = w.find('[data-testid="reader-date"]');
@@ -86,7 +86,7 @@ describe("PolicyReader 政策阅读页", () => {
   });
 
   test("查看官方原文：新窗口打开（target=_blank + open_in_new 图标，D10）", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     const link = w.find('[data-testid="source-link"]');
     expect(link.attributes("href")).toBe("https://zzgjj.zhengzhou.gov.cn/zcfg/1.jhtml");
     expect(link.attributes("target")).toBe("_blank");
@@ -154,7 +154,7 @@ describe("T012 移动端响应式", () => {
 
 describe("T013 全场景回归补充：阅读页非官方声明（FR-008 全站）", () => {
   test("阅读页可见非官方产品声明", async () => {
-    const w = await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     expect(w.text()).toContain("非官方声明");
     expect(w.text()).toContain("学术与求职研发项目");
   });

@@ -11,6 +11,7 @@
 import { onMounted, ref } from "vue";
 import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
 import ValidityBadge from "../components/ValidityBadge.vue";
+import { navigate } from "../router";
 
 type ListItem = {
   doc_no: string;
@@ -177,7 +178,12 @@ function changePage(): void {
         <p class="font-medium">
           非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。
         </p>
-        <span class="font-mono text-[11px]">已收录：{{ total }} 份现行政策条目</span>
+        <!-- 审查 7：标签随时效口径动态（all/repealed 下「现行」失真） -->
+        <span class="font-mono text-[11px]">
+          已收录：{{ total }} 份{{
+            validity === "current" ? "现行政策条目" : validity === "repealed" ? "废止政策条目" : "政策条目（含未确认）"
+          }}
+        </span>
       </div>
     </div>
 
@@ -279,6 +285,7 @@ function changePage(): void {
                 data-testid="row-title-link"
                 class="font-medium text-slate-900 hover:text-[#1D4ED8]"
                 :href="'/policies/' + encodeURIComponent(row.doc_no)"
+                @click.prevent="navigate('/policies/' + encodeURIComponent(row.doc_no))"
               >
                 {{ row.title }}
               </a>

@@ -8,13 +8,17 @@
  *   degrade 场景不渲染——001 契约 §4 卡片自带条目）
  * - 契约 §1a：?q= 入口参数自动填入并提交
  */
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import ChatStream from "../components/ChatStream.vue";
 import CitationSidebar from "../components/CitationSidebar.vue";
 import type { CitationRef } from "../lib/citation-guard";
+import { isValidQuestion } from "../lib/question";
 
-/** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search） */
-const initialQuestion = computed(() => {
+/** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search）。
+ *  审查 1/11 修复：挂载时读取一次快照并清除 query——history 路由下刷新/
+ *  前进后退会重挂载，若 ?q= 残留会重复发起付费 LLM 请求；纯符号视为无参数
+ *  （与首页拦截同口径，契约防御性处理） */
+function readInitialQuestion(): string {
   const m = /[?&]q=([^&]+)/.exec(window.location.search);
   if (!m) return "";
   try {
@@ -22,7 +26,13 @@ const initialQuestion = computed(() => {
   } catch {
     return "";
   }
-});
+}
+const rawQ = readInitialQuestion();
+const initialQuestion = isValidQuestion(rawQ.trim()) ? rawQ.trim() : "";
+if (rawQ) {
+  // 清 query 防重入（保留 pathname；无效问题同样清，不留垃圾 URL）
+  window.history.replaceState({}, "", window.location.pathname);
+}
 
 // ---- 003 组装（契约 citation-sidebar-contract §3） ----
 const refs = ref<CitationRef[]>([]);
