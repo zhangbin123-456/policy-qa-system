@@ -7,7 +7,7 @@ import { test, expect } from "@playwright/test";
  */
 
 test("政策库页无横向滚动（全视口）", async ({ page }) => {
-  await page.goto("/#/policies");
+  await page.goto("/policies");
   await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth);
@@ -16,7 +16,7 @@ test("政策库页无横向滚动（全视口）", async ({ page }) => {
 
 test("阅读页无横向滚动（全视口）", async ({ page }) => {
   await page.goto(
-    "/#/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
+    "/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
   await page.waitForSelector('[data-testid="reader-docno"]', { timeout: 15000 });
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth);

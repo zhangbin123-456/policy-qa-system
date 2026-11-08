@@ -7,7 +7,7 @@ import PolicyReader from "../src/pages/PolicyReader.vue";
  * 契约：contracts/policy-library-api.md §2 详情形状；视觉：DESIGN.md
  * §Typography（headline-md 标题/body 正文/label-badge 元信息）+ §Elevation
  * （Level 1：1px 边框面板）+ _2（open_in_new 原文链接形态）。
- * 路由：hash #/policies/<doc_no>；文号取末段 URL 解码。
+ * 路由：history /policies/<doc_no>（005 路由改造）；文号取 pathname 末段 URL 解码。
  */
 
 const DETAIL = {
@@ -38,8 +38,8 @@ function installFetch(detail: unknown, status = 200) {
   vi.stubGlobal("fetch", vi.fn(async () => json(detail, status)));
 }
 
-async function mountReader(hash: string) {
-  window.location.hash = hash;
+async function mountReader(path: string) {
+  window.history.replaceState({}, "", path);
   installFetch(DETAIL);
   const w = mount(PolicyReader);
   await flushPromises();
@@ -49,7 +49,7 @@ async function mountReader(hash: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  window.location.hash = "";
+  window.history.replaceState({}, "", "/");
 });
 
 describe("PolicyReader 政策阅读页", () => {
@@ -95,17 +95,17 @@ describe("PolicyReader 政策阅读页", () => {
   });
 
   test("文号不存在（404）→ 「政策文件不存在」+ 返回政策库入口", async () => {
-    window.location.hash = "#/policies/" + encodeURIComponent("不存在");
+    window.history.replaceState({}, "", "/policies/" + encodeURIComponent("不存在"));
     installFetch({ error: "政策文件不存在" }, 404);
     const w = mount(PolicyReader);
     await flushPromises();
     expect(w.text()).toContain("政策文件不存在");
     const back = w.find('[data-testid="back-link"]');
-    expect(back.attributes("href")).toBe("#/policies");
+    expect(back.attributes("href")).toBe("/policies");
   });
 
   test("请求文号与 hash 参数一致（URL 编码往返）", async () => {
-    await mountReader("#/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     const url = String(vi.mocked(fetch).mock.calls[0][0]);
     expect(url).toContain("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
   });
@@ -113,7 +113,7 @@ describe("PolicyReader 政策阅读页", () => {
 
 describe("T008 降级路径（FR-007）", () => {
   test("图片附件：官方原文链接 + 「原文为图片格式」说明，不渲染解析文本", async () => {
-    window.location.hash = "#/policies/" + encodeURIComponent("郑医保办〔2025〕3号");
+    window.history.replaceState({}, "", "/policies/" + encodeURIComponent("郑医保办〔2025〕3号"));
     installFetch({ ...DETAIL, doc_no: "郑医保办〔2025〕3号", content: "", attachment_kind: "image" });
     const w = mount(PolicyReader);
     await flushPromises();
@@ -124,7 +124,7 @@ describe("T008 降级路径（FR-007）", () => {
   });
 
   test("部分解析失败：可解析部分 + 顶部提示「部分内容解析异常，以官方原文为准」", async () => {
-    window.location.hash = "#/policies/" + encodeURIComponent("郑医保办〔2025〕4号");
+    window.history.replaceState({}, "", "/policies/" + encodeURIComponent("郑医保办〔2025〕4号"));
     installFetch({
       ...DETAIL,
       doc_no: "郑医保办〔2025〕4号",
@@ -142,7 +142,7 @@ describe("T008 降级路径（FR-007）", () => {
 
 describe("T012 移动端响应式", () => {
   test("元信息栅格窄屏单列（sm:grid-cols-2），窄屏自适应", async () => {
-    window.location.hash = "#/policies/" + encodeURIComponent("郑公积金〔2023〕3号");
+    window.history.replaceState({}, "", "/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     installFetch(DETAIL);
     const w = mount(PolicyReader);
     await flushPromises();

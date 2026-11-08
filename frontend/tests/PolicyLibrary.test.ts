@@ -182,11 +182,11 @@ describe("PolicyLibrary 政策库页", () => {
     expect(docNo.classes()).toContain("font-mono");
   });
 
-  test("标题链接指向阅读页锚点（#/policies/<doc_no>）", async () => {
+  test("标题链接指向阅读页路径（/policies/<doc_no>，005 路由改造）", async () => {
     const w = await mountPage();
     const link = w.find('[data-testid="row-title-link"]');
     expect(link.attributes("href")).toBe(
-      "#/policies/" + encodeURIComponent("郑医保办〔2024〕1号"),
+      "/policies/" + encodeURIComponent("郑医保办〔2024〕1号"),
     );
   });
 });

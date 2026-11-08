@@ -255,7 +255,7 @@ function changePage(): void {
               <a
                 data-testid="row-title-link"
                 class="font-medium text-slate-900 hover:text-[#1D4ED8]"
-                :href="'#/policies/' + encodeURIComponent(row.doc_no)"
+                :href="'/policies/' + encodeURIComponent(row.doc_no)"
               >
                 {{ row.title }}
               </a>

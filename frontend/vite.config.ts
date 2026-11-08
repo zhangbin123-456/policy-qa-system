@@ -9,9 +9,24 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // 浏览器同源 → vite 代理 → backend（真实接缝）
-      "/qa": "http://127.0.0.1:3000",
       "/policy-validity": "http://127.0.0.1:3000",
-      "/policies": "http://127.0.0.1:3000",
+      // 005 路由改造（history 路由）：页面路径 /qa、/policies、/policies/:doc_no
+      // 与 API 路径同前缀。bypass：浏览器导航请求（Accept 含 text/html）
+      // 回 index.html 走 SPA 路由；API fetch（无 text/html）照常代理 backend。
+      "/qa": {
+        target: "http://127.0.0.1:3000",
+        bypass(req) {
+          if (req.headers.accept?.includes("text/html")) return "/index.html";
+          return undefined;
+        },
+      },
+      "/policies": {
+        target: "http://127.0.0.1:3000",
+        bypass(req) {
+          if (req.headers.accept?.includes("text/html")) return "/index.html";
+          return undefined;
+        },
+      },
     },
   },
 });

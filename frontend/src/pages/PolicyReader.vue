@@ -6,7 +6,7 @@
  * （headline-md 标题 / label-badge 元信息）+ §Elevation & Depth（Level 1：
  * 1px 边框面板）+ §PolicyStatusBadge + _2（open_in_new 原文链接形态）。
  * D8：元信息卡自绘 + ValidityBadge 复用（D5）；图标 Material Symbols（D10）。
- * 路由：hash #/policies/<doc_no>。
+ * 路由：history /policies/<doc_no>（005 路由改造）。
  */
 import { computed, onMounted, ref } from "vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
@@ -28,9 +28,9 @@ type Detail = {
   parse_warning: boolean;
 };
 
-/** hash 末段 → 文号（URL 解码；畸形 % 序列原样回退） */
+/** pathname 末段 → 文号（URL 解码；畸形 % 序列原样回退；005 路由改造：hash → history） */
 const docNo = computed(() => {
-  const m = /^#\/policies\/(.+)$/.exec(window.location.hash);
+  const m = /^\/policies\/(.+)$/.exec(window.location.pathname);
   if (!m) return "";
   try {
     return decodeURIComponent(m[1]);
@@ -91,7 +91,7 @@ const META_ROWS = computed(() => {
       <a
         data-testid="back-link"
         class="mb-3 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
-        href="#/policies"
+        href="/policies"
       >
         <span class="material-symbols-outlined text-[16px]">arrow_back</span>
         返回政策库
@@ -159,7 +159,7 @@ const META_ROWS = computed(() => {
             现行版本：
             <a
               class="font-mono font-semibold underline"
-              :href="'#/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
+              :href="'/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
             >
               {{ detail.supersedes.doc_no }}
             </a>
