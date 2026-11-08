@@ -9,7 +9,7 @@
  * 契约：contracts/policy-library-api.md §1；005 契约：?category= 预选分类。
  */
 import { onMounted, ref } from "vue";
-import { ElTable, ElTableColumn } from "element-plus";
+import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
 import ValidityBadge from "../components/ValidityBadge.vue";
 
 type ListItem = {
@@ -48,27 +48,37 @@ function initialCategory(): (typeof CATEGORIES)[number] {
 
 const category = ref<(typeof CATEGORIES)[number]>(initialCategory());
 const validity = ref<(typeof VALIDITIES)[number]["value"]>("current");
+const page = ref(1);
+const keyword = ref("");
 const items = ref<ListItem[]>([]);
 const total = ref(0);
+const outOfRange = ref(false);
 const counts = ref<Record<(typeof CATEGORIES)[number], number>>({
   all: 0, 公积金: 0, 医保: 0, 落户: 0,
 });
 const error = ref("");
 
-function buildListUrl(cat: string, val: string, page: number): string {
-  return `/policies?category=${encodeURIComponent(cat)}` +
-    `&validity=${encodeURIComponent(val)}&page=${page}&page_size=20`;
+function buildListUrl(cat: string, val: string, p: number): string {
+  let url = `/policies?category=${encodeURIComponent(cat)}` +
+    `&validity=${encodeURIComponent(val)}&page=${p}&page_size=20`;
+  if (keyword.value.trim()) {
+    url += `&keyword=${encodeURIComponent(keyword.value.trim())}`;
+  }
+  return url;
 }
 
 async function fetchList(): Promise<void> {
-  const res = await fetch(buildListUrl(category.value, validity.value, 1));
+  const res = await fetch(buildListUrl(category.value, validity.value, page.value));
   if (!res.ok) {
     error.value = "加载失败，请稍后重试";
     return;
   }
-  const data = (await res.json()) as { items: ListItem[]; total: number };
+  const data = (await res.json()) as {
+    items: ListItem[]; total: number; out_of_range: boolean;
+  };
   items.value = data.items;
   total.value = data.total;
+  outOfRange.value = data.out_of_range;
   error.value = "";
 }
 
@@ -93,14 +103,25 @@ onMounted(() => {
 function selectCategory(c: (typeof CATEGORIES)[number]): void {
   if (category.value === c) return;
   category.value = c;
+  page.value = 1;
   void fetchList();
 }
 
 function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
   if (validity.value === v) return;
   validity.value = v;
+  page.value = 1;
   void fetchList();
   void fetchCounts();
+}
+
+function doSearch(): void {
+  page.value = 1;
+  void fetchList();
+}
+
+function changePage(): void {
+  void fetchList();
 }
 </script>
 
@@ -169,6 +190,25 @@ function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
             {{ v.label }}
           </button>
         </div>
+
+        <!-- 列表内搜索（T010，FR-005；EP 输入组件基底，D8） -->
+        <div class="mt-4 flex max-w-md items-center gap-2">
+          <el-input
+            v-model="keyword"
+            data-testid="search-input"
+            placeholder="搜索政策标题或发文字号"
+            clearable
+            @keyup.enter="doSearch"
+          />
+          <button
+            type="button"
+            data-testid="search-btn"
+            class="rounded border border-[#1E40AF] px-4 py-1.5 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
+            @click="doSearch"
+          >
+            搜索
+          </button>
+        </div>
       </section>
 
       <!-- 列表（EP 表格基底，D8）：FR-001 五要素 -->
@@ -213,10 +253,26 @@ function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
           </el-table-column>
           <template #empty>
             <div class="py-8 text-center text-[13px] text-slate-500">
-              {{ error || "该条件下暂无政策文件" }}
+              {{ error || (keyword.trim() ? "未找到匹配的政策文件" : "该条件下暂无政策文件") }}
             </div>
           </template>
         </el-table>
+
+        <!-- 分页（T009，FR-004；EP 分页基底，D8）+ 越界提示 -->
+        <div class="flex flex-col items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 md:flex-row">
+          <span v-if="outOfRange" class="text-[12px] text-amber-700">
+            页码超出范围，已回到最后一页
+          </span>
+          <span v-else class="text-[12px] text-slate-500">每页显示 20 条</span>
+          <el-pagination
+            v-model:current-page="page"
+            :page-size="20"
+            :total="total"
+            layout="prev, pager, next"
+            background
+            @current-change="changePage"
+          />
+        </div>
       </section>
     </main>
   </div>

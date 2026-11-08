@@ -44,30 +44,52 @@ function countBody(n: number) {
   return { items: [], total: n, page: 1, page_size: 1, out_of_range: false };
 }
 
-const YB = encodeURIComponent("医保");
-const GJ = encodeURIComponent("公积金");
-const LH = encodeURIComponent("落户");
+/** 参数感知 mock：按 (category, validity, page, keyword) 路由响应 */
+function parseParams(url: string): Record<string, string> {
+  const q = url.split("?")[1] ?? "";
+  const out: Record<string, string> = {};
+  for (const pair of q.split("&")) {
+    const [k, v] = pair.split("=");
+    if (k) out[k] = decodeURIComponent(v ?? "");
+  }
+  return out;
+}
 
 function installFetch() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    // 列表请求
-    if (url.includes("category=all&validity=current&page=1&page_size=20")) {
-      return json(listBody([ROWS[0], ROWS[2]]));
+    const p = parseParams(url);
+    if (p.page_size === "1") {
+      // 计数请求：各分类在现行时效口径下的总数
+      const counts: Record<string, number> = {
+        all: 3, 公积金: 2, 医保: 1, 落户: 0,
+      };
+      return json(countBody(counts[p.category] ?? 0));
     }
-    if (url.includes("category=all&validity=repealed&page=1&page_size=20")) {
-      return json(listBody([ROWS[1]]));
+    if (p.keyword === "不存在") return json(listBody([]));
+    const all = p.validity === "all";
+    let rows = ROWS;
+    if (p.category !== "all") {
+      rows = rows.filter((r) =>
+        p.category === "医保" ? r.title.includes("医保") || r.doc_no.includes("医保")
+          : p.category === "公积金" ? r.doc_no.includes("公积金")
+            : false);
     }
-    if (url.includes(`category=${YB}&validity=current&page=1&page_size=20`)) {
-      return json(listBody([ROWS[0]]));
+    if (!all) {
+      const status = p.validity === "repealed" ? "已废止" : "现行有效";
+      rows = rows.filter((r) => r.validity_status === status);
     }
-    // 计数请求（page_size=1）
-    if (url.includes("category=all&validity=current&page_size=1")) return json(countBody(3));
-    if (url.includes(`category=${GJ}&validity=current&page_size=1`)) return json(countBody(2));
-    if (url.includes(`category=${YB}&validity=current&page_size=1`)) return json(countBody(1));
-    if (url.includes(`category=${LH}&validity=current&page_size=1`)) return json(countBody(0));
-    if (url.includes("validity=repealed&page_size=1")) return json(countBody(1));
-    return json(listBody([]));
+    if (p.keyword) {
+      rows = rows.filter((r) => r.title.includes(p.keyword) || r.doc_no.includes(p.keyword));
+    }
+    const page = Number(p.page ?? "1");
+    const size = 20;
+    const total = rows.length;
+    const lastPage = Math.max(1, Math.ceil(total / size));
+    const outOfRange = page > lastPage;
+    const eff = outOfRange ? lastPage : page;
+    const items = rows.slice((eff - 1) * size, eff * size);
+    return json({ items, total, page, page_size: size, out_of_range: outOfRange });
   }));
 }
 
@@ -122,7 +144,7 @@ describe("PolicyLibrary 政策库页", () => {
     await flushPromises();
     const fetchMock = vi.mocked(fetch);
     const lastCall = String(fetchMock.mock.calls.at(-1)![0]);
-    expect(lastCall).toContain(`category=${YB}&validity=current`);
+    expect(lastCall).toContain(`category=${encodeURIComponent("医保")}&validity=current`);
     const rows = w.findAll('[data-testid="row-docno"]');
     expect(rows.length).toBe(1);
     expect(w.text()).not.toContain("公积金贷款额度通知");
@@ -187,5 +209,95 @@ describe("T005 默认口径与无结果提示", () => {
     const activeVal = w.findAll('[data-testid="validity-chip"]')
       .find((c) => c.classes().includes("bg-[#1E40AF]"));
     expect(activeVal!.text()).toContain("现行有效");
+  });
+});
+
+describe("T009 分页（FR-004）", () => {
+  /** 25 条数据（>20 → 2 页）的专用 mock */
+  function installBigFetch() {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const p = parseParams(url);
+      if (p.page_size === "1") return json(countBody(25));
+      const rows = Array.from({ length: 25 }, (_, i) => ({
+        ...ROWS[0],
+        doc_no: `郑医保办〔2024〕${i + 1}号`,
+        title: `医保政策第${i + 1}号文件`,
+      }));
+      const page = Number(p.page ?? "1");
+      const size = 20;
+      const lastPage = Math.ceil(25 / size);
+      const outOfRange = page > lastPage;
+      const eff = outOfRange ? lastPage : page;
+      return json({
+        items: rows.slice((eff - 1) * size, eff * size),
+        total: 25, page, page_size: size, out_of_range: outOfRange,
+      });
+    }));
+  }
+
+  test("分页器渲染页码与总数（EP 基底）", async () => {
+    installBigFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(w.find(".el-pagination").exists()).toBe(true);
+    expect(w.text()).toContain("共匹配 25 条");
+  });
+
+  test("翻页 → 携带 page 参数重新拉取（第二页 5 条）", async () => {
+    installBigFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    await w.find(".el-pagination .btn-next").trigger("click");
+    await flushPromises();
+    const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+    const listCalls = calls.filter((u) => u.includes("page_size=20"));
+    const last = listCalls.at(-1)!;
+    expect(last).toContain("page=2");
+    expect(w.findAll('[data-testid="row-docno"]').length).toBe(5);
+  });
+
+  test("API 返回 out_of_range → 显示「已回到最后一页」提示", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const p = parseParams(url);
+      if (p.page_size === "1") return json(countBody(0));
+      return json({ items: [ROWS[0]], total: 1, page: 99, page_size: 20, out_of_range: true });
+    }));
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(w.text()).toContain("已回到最后一页");
+  });
+});
+
+describe("T010 列表内搜索（FR-005/003）", () => {
+  test("输入关键词搜索 → fetch 携带 keyword 参数", async () => {
+    const w = await mountPage();
+    const input = w.find('[data-testid="search-input"]');
+    await input.setValue("门诊");
+    await w.find('[data-testid="search-btn"]').trigger("click");
+    await flushPromises();
+    const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+    const last = calls.filter((u) => u.includes("page_size=20")).at(-1)!;
+    expect(last).toContain("keyword=" + encodeURIComponent("门诊"));
+  });
+
+  test("搜索无结果 → 「未找到匹配的政策文件」", async () => {
+    const w = await mountPage();
+    await w.find('[data-testid="search-input"]').setValue("不存在");
+    await w.find('[data-testid="search-btn"]').trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("未找到匹配的政策文件");
+  });
+
+  test("筛选无结果（非搜索）→ 仍显示「该条件下暂无政策文件」", async () => {
+    const w = await mountPage();
+    const chips = w.findAll('[data-testid="category-chip"]');
+    await chips.find((c) => c.text().includes("落户"))!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("该条件下暂无政策文件");
   });
 });
