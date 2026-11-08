@@ -16,7 +16,7 @@ export interface CategoryConfig {
   /** Material Symbols 图标名（样本 _1：account_balance / health_and_safety / badge） */
   icon: string;
   /** 子类词表（跳转政策库 keyword 预填，FR-005） */
-  subcategories: string[];
+  subcategories: readonly string[];
 }
 
 export interface FaqItem {
