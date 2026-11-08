@@ -71,6 +71,13 @@ def extract(path: str, out_dir: str) -> dict:
         if d and d[0]:
             doc_no = d[0]
             break
+    # 004 T001：second-title 在 chs 旧模板是副标题不是文号——
+    # 非文号形态（无 〔YYYY〕N号 / 令第N号）的抓取值清空，走后续回退。
+    # 校验前先剔空白（页面渲染断行"65 号"是同一文号）
+    if doc_no and not re.search(
+            r"[一-鿿]{1,12}(?:〔\d{4}〕\d+号|令第\d+号)$",
+            re.sub(r"\s+", "", doc_no)):
+        doc_no = ""
 
     # 正文区（doc_no 回退需要，提前提取；支持 zzgjj/chs 与 public 两套类名）
     body = ""
@@ -83,12 +90,6 @@ def extract(path: str, out_dir: str) -> dict:
         body = re.sub(r"[ \t　]+", " ", body)
         body = re.sub(r" *\n *", "\n", body)
         body = re.sub(r"\n{3,}", "\n\n", body).strip()
-
-    # 文号回退：second-title 为空 → 正文开头找「XX〔YYYY〕N号」
-    if not doc_no:
-        m = re.search(r"[一-鿿]{2,8}〔\d{4}〕\d+号", body)
-        if m:
-            doc_no = m.group(0)
 
     small = grab("content-small-title") or [""]
     org, date = "", ""
@@ -115,6 +116,14 @@ def extract(path: str, out_dir: str) -> dict:
         if not doc_no and pubinfo.get("文号"):
             doc_no = pubinfo["文号"]
 
+    # 文号回退（最后手段）：second-title/pubinfo 均无 → 正文开头找「XX〔YYYY〕N号」。
+    # 004 T001：必须在 pubinfo 之后——pubinfo 是官网信息细览区（权威），
+    # 正文引用片段（"政补助按照郑政办〔2023〕26号"）不得先抢占
+    if not doc_no:
+        m = re.search(r"[一-鿿]{2,8}〔\d{4}〕\d+号", body)
+        if m:
+            doc_no = m.group(0)
+
     atts = []
     m = re.search(r"news_content_attachments(.*?)(?:news_content_other|<div class=\"\s*$)", raw, re.S)
     if m:
@@ -128,6 +137,10 @@ def extract(path: str, out_dir: str) -> dict:
                 if a.group(1) not in seen:
                     seen.add(a.group(1))
                     atts.append({"url": a.group(1), "name": _clean(a.group(2))})
+
+    # 004 T001：文号清洗——页面渲染断行会带空格（"郑医保办〔2022〕65 号"），
+    # 文号语义上不含空白，统一剔除
+    doc_no = re.sub(r"\s+", "", doc_no)
 
     meta = {"title": title, "doc_no": doc_no, "issuing_org": org,
             "publish_date": date, "attachments": atts, "body_len": len(body),
