@@ -3,8 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * 004 前端结构性补测（frontend-testing 执行器 · L2/L3/L4）。
  *
- * 项目：chromium × 3 视口（L4 几何断言）+ axe（L3）+ toHaveScreenshot（L2）。
- * firefox/webkit 为后续可扩展项（本地下载体积考虑暂只装 chromium）。
+ * 项目：chromium × 2 视口（用户裁决 2026-11-08：移动端适配暂缓，
+ * 仅兼容 ≥768px）。firefox/webkit 为后续可扩展项。
  *
  * webServer：vite(:5173) + backend(:3000) 自动起停；
  * 前置：PG 需外部已起（docker compose up -d --wait，见项目 dev-stack.sh）。
@@ -26,10 +26,6 @@ export default defineConfig({
     {
       name: "chromium-tablet",
       use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } },
-    },
-    {
-      name: "chromium-mobile",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 } },
     },
   ],
   webServer: [

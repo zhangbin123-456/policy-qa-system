@@ -42,7 +42,7 @@ const label = computed(() => LABELS[props.status] ?? "时效待确认");
 
 <template>
   <span
-    class="inline-flex items-center gap-1.5 rounded border px-3 py-1 font-medium"
+    class="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium"
     :class="style.badge"
     data-testid="validity-badge"
   >

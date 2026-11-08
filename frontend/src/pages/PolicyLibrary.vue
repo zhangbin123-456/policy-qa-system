@@ -57,8 +57,6 @@ const counts = ref<Record<(typeof CATEGORIES)[number], number>>({
   all: 0, 公积金: 0, 医保: 0, 落户: 0,
 });
 const error = ref("");
-/** T012：窄屏筛选器折叠（<768px 默认收起，DESIGN §Layout Tablet/Mobile） */
-const filterOpen = ref(false);
 /** 竞态守卫：后发请求先回时丢弃过期响应（审查：筛选连点错序覆盖） */
 let fetchSeq = 0;
 
@@ -165,21 +163,11 @@ function changePage(): void {
         政策知识库
       </h1>
 
-      <!-- 多维筛选面板（自绘，D8）：分类 chips 带计数 + 时效状态开关；
-           窄屏折叠（T012：<768px 收起，切换按钮展开） -->
-      <button
-        type="button"
-        data-testid="filter-toggle"
-        class="mb-2 flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 md:hidden"
-        @click="filterOpen = !filterOpen"
-      >
-        <span class="material-symbols-outlined text-[18px]">filter_list</span>
-        筛选条件
-      </button>
+      <!-- 多维筛选面板（自绘，D8）：分类 chips 带计数 + 时效状态开关。
+           用户裁决 2026-11-08：移动端适配暂缓，仅兼容 ≥768px，面板恒显 -->
       <section
         data-testid="filter-panel"
         class="mb-4 rounded-lg border border-slate-200 bg-white p-4"
-        :class="filterOpen ? 'block' : 'hidden md:block'"
       >
         <div class="mb-2 flex items-center gap-1.5 text-[13px] text-slate-500">
           <span class="material-symbols-outlined text-[18px] text-[#1E40AF]">filter_list</span>
@@ -240,7 +228,7 @@ function changePage(): void {
           <button
             type="button"
             data-testid="search-btn"
-            class="rounded border border-[#1E40AF] px-4 py-1.5 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
+            class="rounded border border-[#1E40AF] px-3 py-1 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
             @click="doSearch"
           >
             搜索
