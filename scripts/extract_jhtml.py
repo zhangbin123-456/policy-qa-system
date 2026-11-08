@@ -57,6 +57,14 @@ def extract(path: str, out_dir: str) -> dict:
         mt = re.search(r'class="multiline-title"[^>]*>(.*?)</div>', raw, re.S)
         if mt:
             title = _clean(mt.group(1)).replace("\n", "")
+    if not title:
+        # 004 T001：<title> 标签回退（public 旧模板/规章库页面），
+        # 剥离平台后缀（-政务公开 / - 郑州市人民政府规章库）
+        tt = re.search(r"<title[^>]*>([^<]+)</title>", raw, re.S)
+        if tt:
+            title = _clean(tt.group(1))
+            title = re.split(r"-\s*政务公开|-\s*郑州市人民政府规章库", title)[0]
+            title = title.strip()
     doc_no = ""
     for cls in ("second-title", "content-docnum"):
         d = grab(cls)

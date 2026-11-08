@@ -90,6 +90,32 @@ def list_entries(channel: str, page: int) -> list[dict]:
     return out
 
 
+def attachment_name(url: str, existing: set) -> str:
+    """附件落盘文件名（004 T001 修复）：URL 解码 + 截断 + 非法字符替换 +
+    同页重名追加序号；旧归档 %-编码名已存在时复用（幂等不重复下载）。
+
+    背景：%-编码长中文名 + worktree 长路径 > Windows MAX_PATH(260)，
+    open() 抛 OSError 22（曾被误判为站点限流）。
+    """
+    enc = os.path.basename(urllib.parse.urlparse(url).path)
+    if enc in existing:
+        return enc
+    raw = urllib.parse.unquote(enc)
+    raw = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", raw)
+    if not raw or raw in (".", ".."):
+        raw = "attachment"
+    base, ext = os.path.splitext(raw)
+    base = base[:40]
+    if len(ext) > 12:
+        ext = ext[:12]
+    name = base + ext
+    i = 2
+    while name in existing:
+        name = "%s_%d%s" % (base, i, ext)
+        i += 1
+    return name
+
+
 def collect_one(channel: str, entry: dict) -> dict:
     mid = re.search(r"/(\d+)\.jhtml", entry["url"]).group(1)
     d = os.path.join(OUT, channel, mid)
@@ -107,19 +133,19 @@ def collect_one(channel: str, entry: dict) -> dict:
     meta["list_date"] = entry["date"]
     meta["source_url"] = entry["url"]
 
+    existing = set(os.listdir(os.path.join(d, "attachments")))
     for a in meta.get("attachments", []):
         u = a["url"]
         if u.startswith("/"):
             u = CHANNELS[channel]["base"] + u
-        fname = os.path.basename(urllib.parse.urlparse(u).path)
-        if not fname:
-            fname = "attachment_%d" % len(os.listdir(os.path.join(d, "attachments")))
+        fname = attachment_name(u, existing)
         apath = os.path.join(d, "attachments", fname)
         if not os.path.exists(apath):
             data = fetch(u)
             with open(apath, "wb") as f:
                 f.write(data)
             time.sleep(DELAY)
+        existing.add(fname)
         a["file"] = fname
 
     with io.open(os.path.join(d, "meta.json"), "w", encoding="utf-8") as f:
