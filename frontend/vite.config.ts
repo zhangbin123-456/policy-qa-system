@@ -11,6 +11,7 @@ export default defineConfig({
       // 浏览器同源 → vite 代理 → backend（真实接缝）
       "/qa": "http://127.0.0.1:3000",
       "/policy-validity": "http://127.0.0.1:3000",
+      "/policies": "http://127.0.0.1:3000",
     },
   },
 });
