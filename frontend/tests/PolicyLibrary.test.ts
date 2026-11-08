@@ -163,3 +163,29 @@ describe("PolicyLibrary 政策库页", () => {
     );
   });
 });
+
+describe("T005 默认口径与无结果提示", () => {
+  test("筛选无结果 → 显示「该条件下暂无政策文件」（FR-003）", async () => {
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    // 切换落户（mock 返回空列表）
+    const chips = w.findAll('[data-testid="category-chip"]');
+    const lh = chips.find((c) => c.text().includes("落户"))!;
+    await lh.trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="row-docno"]').exists()).toBe(false);
+    expect(w.text()).toContain("该条件下暂无政策文件");
+  });
+
+  test("无参数进入默认全部 × 现行有效（不携带用户历史选择）", async () => {
+    const w = await mountPage();
+    const activeCat = w.findAll('[data-testid="category-chip"]')
+      .find((c) => c.classes().includes("bg-[#1E40AF]"));
+    expect(activeCat!.text()).toContain("全部");
+    const activeVal = w.findAll('[data-testid="validity-chip"]')
+      .find((c) => c.classes().includes("bg-[#1E40AF]"));
+    expect(activeVal!.text()).toContain("现行有效");
+  });
+});
