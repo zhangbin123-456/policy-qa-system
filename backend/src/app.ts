@@ -4,6 +4,7 @@ import { logger } from "hono/logger";
 import type { Pool } from "pg";
 import { policyValidityRoutes } from "./routes/policy-validity";
 import { qaRoutes } from "./routes/qa";
+import { policiesRoutes } from "./routes/policies";
 import { classify } from "./services/query-classifier";
 import { SessionStore } from "./services/session-store";
 import {
@@ -100,6 +101,7 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
   app.use("*", cors());
   app.use("*", logger());
   app.route("/", policyValidityRoutes(pool));
+  app.route("/", policiesRoutes(pool));
 
   const gateway = opts.qaGateway ?? buildGatewayFromEnv();
   const retrieve =
