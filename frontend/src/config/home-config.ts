@@ -42,7 +42,9 @@ export const homeConfig = {
     {
       name: "落户",
       icon: "badge",
-      subcategories: ["人才", "购房", "随迁"],
+      // 2026-11-08 用户裁决：随迁 → 居住证（全库无随迁文件，任意口径 0 命中；
+      // 居住证 3 命中，与人才/购房并列均有真实数据支撑）
+      subcategories: ["人才", "购房", "居住证"],
     },
   ] satisfies CategoryConfig[],
 

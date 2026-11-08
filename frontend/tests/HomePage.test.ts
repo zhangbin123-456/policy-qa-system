@@ -131,13 +131,14 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
     expect(window.location.search).toContain("category=" + encodeURIComponent("医保"));
   });
 
-  test("子类点击 → /policies?keyword=提取（FR-005）", async () => {
+  test("子类点击 → /policies?keyword=提取&validity=all（FR-005 + 2026-11-08 裁决时效口径）", async () => {
     installMeta({ last_updated: "2026-11-08", total: 127 });
     const w = mount(HomePage);
     await flushPromises();
     await w.findAll('[data-testid="subcategory-entry"]')[0].trigger("click");
     expect(window.location.pathname).toBe("/policies");
     expect(window.location.search).toContain("keyword=" + encodeURIComponent("提取"));
+    expect(window.location.search).toContain("validity=all");
   });
 
   test("FAQ 点击 → /qa?q=问题（FR-003）", async () => {

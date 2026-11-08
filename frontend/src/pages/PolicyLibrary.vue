@@ -46,10 +46,33 @@ function initialCategory(): (typeof CATEGORIES)[number] {
   }
 }
 
+/** 005 T009：/policies?keyword=提取 → 预填搜索框（004 契约 §3 既有参数，URL 读取由 005 补） */
+function initialKeyword(): string {
+  const m = /[?&]keyword=([^&]*)/.exec(window.location.search);
+  if (!m || !m[1]) return "";
+  try {
+    return decodeURIComponent(m[1]).slice(0, 100); // 与接口钳制同口径
+  } catch {
+    return "";
+  }
+}
+
+/** 005 T009：/policies?validity=all → 预选时效（子类跳转裁决口径；非法值回落 current） */
+function initialValidity(): (typeof VALIDITIES)[number]["value"] {
+  const m = /[?&]validity=([^&]+)/.exec(window.location.search);
+  if (!m) return "current";
+  try {
+    const v = decodeURIComponent(m[1]);
+    return VALIDITIES.some((x) => x.value === v) ? (v as (typeof VALIDITIES)[number]["value"]) : "current";
+  } catch {
+    return "current";
+  }
+}
+
 const category = ref<(typeof CATEGORIES)[number]>(initialCategory());
-const validity = ref<(typeof VALIDITIES)[number]["value"]>("current");
+const validity = ref<(typeof VALIDITIES)[number]["value"]>(initialValidity());
 const page = ref(1);
-const keyword = ref("");
+const keyword = ref(initialKeyword());
 const items = ref<ListItem[]>([]);
 const total = ref(0);
 const outOfRange = ref(false);

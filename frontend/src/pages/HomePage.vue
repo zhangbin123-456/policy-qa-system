@@ -57,7 +57,9 @@ function goCategory(name: string): void {
 }
 
 function goSubcategory(word: string): void {
-  navigate("/policies?keyword=" + encodeURIComponent(word));
+  // 2026-11-08 用户裁决：子类跳转带 validity=all——公积金新文件多为「未确认」，
+  // 现行口径下贷款/缴存空结果；未确认文件带时效角标可辨（宪法 II）
+  navigate("/policies?keyword=" + encodeURIComponent(word) + "&validity=all");
 }
 </script>
 

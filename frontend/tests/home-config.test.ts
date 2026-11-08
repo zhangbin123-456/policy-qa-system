@@ -15,14 +15,14 @@ test("categories 固定三域", () => {
   expect(homeConfig.categories.map((c) => c.name)).toEqual(["公积金", "医保", "落户"]);
 });
 
-test("subcategories 三域各 3 词（spec Assumptions 词表）", () => {
+test("subcategories 三域各 3 词（spec Assumptions 词表 + 2026-11-08 用户裁决：随迁→居住证）", () => {
   const byName = Object.fromEntries(
     homeConfig.categories.map((c) => [c.name, c.subcategories]),
   );
   expect(byName).toEqual({
     公积金: ["提取", "贷款", "缴存"],
     医保: ["报销", "参保", "异地"],
-    落户: ["人才", "购房", "随迁"],
+    落户: ["人才", "购房", "居住证"],
   });
 });
 
