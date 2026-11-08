@@ -29,6 +29,7 @@ REPEALED = os.path.join(ROOT, "data", "validity-repealed.md")
 REVISED = os.path.join(ROOT, "data", "validity-revised.md")
 QUEUE = os.path.join(ROOT, "data", "validity-unconfirmed-queue.txt")
 SUPERSEDE = os.path.join(ROOT, "data", "supersede-mappings.md")
+DOCNO_FIXES = os.path.join(ROOT, "data", "docno-fixes.json")
 
 NOTE_WHITELIST = "列入郑政〔2025〕14号附件1继续有效目录"
 NOTE_REPEALED = "列入郑政〔2025〕14号附件2失效目录"
@@ -86,9 +87,12 @@ def attachment_text(fname: str, fpath: str) -> tuple[str, str]:
 
 
 def classify_domain(title: str) -> str:
+    # 004 T001：清单 PDF 抽取的标题含换行空格会拆开关键词
+    # （"基本医疗 保险费"），匹配前去除半角/全角空格
+    t = (title or "").replace(" ", "").replace("　", "")
     for dom, kws in DOMAIN_KEYWORDS.items():
         for kw in kws:
-            if kw in title:
+            if kw in t:
                 return dom
     return ""
 
@@ -102,7 +106,7 @@ def classify_level(doc_no: str) -> str:
 
 
 def ingest(conn, channel: str, wl_map: dict, repealed_map: dict,
-           revised_map: dict) -> dict:
+           revised_map: dict, supersede_src: dict, docno_fixes: dict) -> dict:
     out = {"ok": 0, "skip": 0, "fail": 0, "skipped_items": [], "supersede_candidates": []}
     cdir = os.path.join(RAW, channel)
     if not os.path.isdir(cdir):
@@ -113,6 +117,10 @@ def ingest(conn, channel: str, wl_map: dict, repealed_map: dict,
         if not os.path.exists(mp):
             continue
         meta = json.load(io.open(mp, encoding="utf-8"))
+        # 004 T001：手工文号修复（tracked 权威，re-collect 覆盖 meta 后仍生效）
+        fix = docno_fixes.get(meta.get("source_url", ""))
+        if fix:
+            meta["doc_no"] = fix["doc_no"]
         if not meta.get("doc_no") or not meta.get("publish_date"):
             out["skip"] += 1
             out["skipped_items"].append((mid, "no_doc_no_or_date", meta.get("title", "")[:30]))
@@ -133,11 +141,15 @@ def ingest(conn, channel: str, wl_map: dict, repealed_map: dict,
             continue
 
         atexts, kinds, attmeta = [], [], []
+        parse_fail = False
         for a in meta.get("attachments", []):
             ap = os.path.join(d, "attachments", a.get("file", ""))
             text, kind = attachment_text(a.get("file", ""), ap) if os.path.exists(ap) else ("", "text")
             if text:
                 atexts.append(text)
+            elif kind == "pdf":
+                # 004 T001：PDF 提取为空（扫描件/损坏）= 部分解析失败标记
+                parse_fail = True
             kinds.append(kind)
             attmeta.append({"name": a.get("file", ""), "kind": kind,
                             "url": a.get("url", "")[:200]})
@@ -163,6 +175,10 @@ def ingest(conn, channel: str, wl_map: dict, repealed_map: dict,
             status, note = "已废止", NOTE_REPEALED
         elif meta["doc_no"] in revised_map:
             status, note = "已修订", NOTE_REVISED
+        elif meta["doc_no"] in supersede_src:
+            # 004 T001：修订链映射（人工维护权威）派生已修订，重跑不抹链
+            status, note = ("已修订",
+                            "由 %s 替代（修订链映射）" % supersede_src[meta["doc_no"]])
         elif validity_public == "有效":
             status, note = "现行有效", NOTE_PUBINFO
         elif validity_public in ("失效", "废止"):
@@ -170,9 +186,15 @@ def ingest(conn, channel: str, wl_map: dict, repealed_map: dict,
         raw_meta = json.dumps({"channel": channel, "attachments": attmeta,
                                "list_date": meta.get("list_date", ""),
                                "source_url": meta.get("source_url", ""),
-                               "pubinfo_validity": validity_public},
+                               "pubinfo_validity": validity_public,
+                               "parse_warning": parse_fail},
                               ensure_ascii=False)
 
+        # 004 T001：DELETE 前解除指向本行的 supersedes_id 引用（FK 约束），
+        # 修订链在 main() 收尾 apply_supersedes 按映射重建
+        conn.execute(
+            "UPDATE policies SET supersedes_id = NULL WHERE supersedes_id ="
+            " (SELECT id FROM policies WHERE doc_no = %s)", (meta["doc_no"],))
         conn.execute("DELETE FROM policies WHERE doc_no = %s", (meta["doc_no"],))
         try:
             conn.execute(
@@ -207,8 +229,13 @@ def main():
                     for w in load_whitelist(REPEALED)}
     revised_map = {w["doc_no"]: w["status"]
                    for w in load_whitelist(REVISED)}
+    # 修订链（supersede-mappings，人工维护权威；ingest 用其派生已修订）
+    maps = load_supersede_mappings(SUPERSEDE)
+    supersede_src = {m["doc_no"]: m["supersedes_doc_no"] for m in maps}
+    docno_fixes = json.load(io.open(DOCNO_FIXES, encoding="utf-8"))
     for ch in channels:
-        r = ingest(conn, ch, wl_map, repealed_map, revised_map)
+        r = ingest(conn, ch, wl_map, repealed_map, revised_map, supersede_src,
+                   docno_fixes)
         for k in ("ok", "skip", "fail"):
             total[k] += r[k]
         skipped.extend((ch, mid, why, t) for mid, why, t in r["skipped_items"])
@@ -219,8 +246,7 @@ def main():
     updated, queue = annotate_validity_db(conn, WHITELIST, QUEUE)
     print("validity: whitelist_hit=%d unconfirmed_queue=%d" % (updated, len(queue)))
 
-    # 修订链（supersede-mappings）
-    maps = load_supersede_mappings(SUPERSEDE)
+    # 修订链落库（映射 → supersedes_id）
     res = apply_supersedes(conn, maps)
     print("supersedes: applied=%d missing=%d" % (res["applied"], len(res["missing"])))
 

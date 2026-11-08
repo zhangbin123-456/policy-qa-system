@@ -1,0 +1,69 @@
+import { Hono } from "hono";
+import type { Pool } from "pg";
+import { queryPolicies, queryPolicyDetail } from "../services/policy-query";
+
+/**
+ * 004 T003：GET /policies 列表 + GET /policies/:doc_no 详情。
+ * 契约：contracts/policy-library-api.md §1/§2。
+ * 注意：005 的 GET /policies/meta 必须注册在 :doc_no 之前（本文件后续补加时
+ * 保持该顺序，否则 "meta" 会被 :doc_no 吞掉）。
+ */
+
+const CATEGORIES = new Set(["公积金", "医保", "落户", "all"]);
+const VALIDITIES = new Set(["current", "repealed", "all"]);
+
+function intQuery(raw: string | undefined, fallback: number): number {
+  const n = parseInt(raw ?? "", 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function policiesRoutes(pool: Pool): Hono {
+  const app = new Hono();
+
+  app.get("/policies", async (c) => {
+    const category = c.req.query("category") ?? "all";
+    if (!CATEGORIES.has(category)) {
+      return c.json({ error: "category 非法，允许：公积金 / 医保 / 落户 / all" }, 400);
+    }
+    const validity = c.req.query("validity") ?? "current";
+    if (!VALIDITIES.has(validity)) {
+      return c.json({ error: "validity 非法，允许：current / repealed / all" }, 400);
+    }
+    const page = Math.max(1, intQuery(c.req.query("page"), 1));
+    // 契约 §1：固定 20，预留可配——合法正整数透传，其余回落默认；
+    // 上限 100（001 top_k 同款钳制，防超大 LIMIT 查询）
+    const pageSize = Math.min(100, Math.max(1, intQuery(c.req.query("page_size"), 20)));
+    // 关键词长度钳制（防超长 ILIKE 拖垮查询）
+    const keyword = (c.req.query("keyword") ?? "").trim().slice(0, 100);
+
+    try {
+      const result = await queryPolicies(pool, {
+        category: category as "公积金" | "医保" | "落户" | "all",
+        validity: validity as "current" | "repealed" | "all",
+        page,
+        pageSize,
+        keyword,
+      });
+      return c.json(result);
+    } catch (e) {
+      console.error("[policies] 列表查询失败:", e);
+      return c.json({ error: "服务暂时不可用，请稍后重试" }, 503);
+    }
+  });
+
+  app.get("/policies/:doc_no", async (c) => {
+    const docNo = c.req.param("doc_no");
+    try {
+      const detail = await queryPolicyDetail(pool, docNo);
+      if (!detail) {
+        return c.json({ error: "政策文件不存在" }, 404);
+      }
+      return c.json(detail);
+    } catch (e) {
+      console.error("[policies] 详情查询失败:", e);
+      return c.json({ error: "服务暂时不可用，请稍后重试" }, 503);
+    }
+  });
+
+  return app;
+}
