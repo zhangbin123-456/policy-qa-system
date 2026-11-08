@@ -146,7 +146,7 @@ function goSubcategory(word: string): void {
             智能研判
           </button>
         </form>
-        <p data-testid="search-hint" class="mt-2 h-5 text-sm text-[#ba1a1a]" role="alert"></p>
+        <p data-testid="search-hint" class="mt-2 h-5 text-sm text-[#ba1a1a]" role="alert">{{ searchHint }}</p>
       </section>
 
       <!-- ③ 三分类卡片 -->

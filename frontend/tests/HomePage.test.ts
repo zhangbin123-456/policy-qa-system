@@ -96,6 +96,32 @@ describe("数据更新日期（FR-007 消费骨架，T010 细化）", () => {
 });
 
 describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验证）", () => {
+  test("空/纯符号提交 → 提示「请输入政策问题」且不跳转（FR-002）", async () => {
+    installMeta({ last_updated: "2026-11-08", total: 127 });
+    const w = mount(HomePage);
+    await flushPromises();
+    // 空输入
+    await w.find("form").trigger("submit");
+    expect(w.find('[data-testid="search-hint"]').text()).toBe("请输入政策问题");
+    expect(window.location.pathname).toBe("/");
+    // 纯符号
+    await w.find('[data-testid="home-search-input"]').setValue("？？！！");
+    await w.find("form").trigger("submit");
+    expect(w.find('[data-testid="search-hint"]').text()).toBe("请输入政策问题");
+    expect(window.location.pathname).toBe("/");
+  });
+
+  test("搜索提交 → /qa?q=问题（FR-002）", async () => {
+    installMeta({ last_updated: "2026-11-08", total: 127 });
+    const w = mount(HomePage);
+    await flushPromises();
+    await w.find('[data-testid="home-search-input"]').setValue("租房提取公积金需要什么材料");
+    await w.find("form").trigger("submit");
+    expect(window.location.pathname).toBe("/qa");
+    expect(decodeURIComponent(window.location.search.slice(3))).toBe("租房提取公积金需要什么材料");
+    expect(w.find('[data-testid="search-hint"]').text()).toBe("");
+  });
+
   test("卡片点击 → /policies?category=医保（FR-004）", async () => {
     installMeta({ last_updated: "2026-11-08", total: 127 });
     const w = mount(HomePage);
