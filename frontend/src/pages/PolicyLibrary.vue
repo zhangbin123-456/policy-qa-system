@@ -232,6 +232,12 @@ function changePage(): void {
               >
                 {{ row.title }}
               </a>
+              <span
+                data-testid="level-badge"
+                class="ml-1.5 inline-block rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 align-middle font-mono text-[11px] font-semibold leading-4 text-slate-600"
+              >
+                {{ row.policy_level }}
+              </span>
             </template>
           </el-table-column>
           <el-table-column label="发文字号" width="200">

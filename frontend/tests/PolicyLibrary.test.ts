@@ -26,6 +26,11 @@ const ROWS = [
     issuing_org: "郑州住房公积金管理中心", publish_date: "2025-01-10",
     validity_status: "现行有效", policy_level: "市",
   },
+  {
+    doc_no: "国务院令第350号", title: "住房公积金管理条例",
+    issuing_org: "国务院", publish_date: "2002-03-24",
+    validity_status: "现行有效", policy_level: "国家",
+  },
 ];
 
 function json(body: unknown) {
@@ -62,7 +67,7 @@ function installFetch() {
     if (p.page_size === "1") {
       // 计数请求：各分类在现行时效口径下的总数
       const counts: Record<string, number> = {
-        all: 3, 公积金: 2, 医保: 1, 落户: 0,
+        all: 4, 公积金: 3, 医保: 1, 落户: 0,
       };
       return json(countBody(counts[p.category] ?? 0));
     }
@@ -72,7 +77,7 @@ function installFetch() {
     if (p.category !== "all") {
       rows = rows.filter((r) =>
         p.category === "医保" ? r.title.includes("医保") || r.doc_no.includes("医保")
-          : p.category === "公积金" ? r.doc_no.includes("公积金")
+          : p.category === "公积金" ? r.doc_no.includes("公积金") || r.doc_no === "国务院令第350号"
             : false);
     }
     if (!all) {
@@ -122,15 +127,15 @@ describe("PolicyLibrary 政策库页", () => {
   test("chips 带计数（与 _2 参考一致）", async () => {
     const w = await mountPage();
     const text = w.find('[data-testid="filter-chips"]').text();
-    expect(text).toContain("全部 (3)");
-    expect(text).toContain("公积金 (2)");
+    expect(text).toContain("全部 (4)");
+    expect(text).toContain("公积金 (3)");
     expect(text).toContain("落户 (0)");
   });
 
   test("默认口径：无参数 → 全部 × 现行有效（仅现行有效行）", async () => {
     const w = await mountPage();
     const rows = w.findAll('[data-testid="row-docno"]');
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(3);
     expect(w.text()).toContain("医保门诊共济实施细则");
     expect(w.text()).toContain("公积金贷款额度通知");
     expect(w.text()).not.toContain("旧医保报销办法");
@@ -299,5 +304,28 @@ describe("T010 列表内搜索（FR-005/003）", () => {
     await chips.find((c) => c.text().includes("落户"))!.trigger("click");
     await flushPromises();
     expect(w.text()).toContain("该条件下暂无政策文件");
+  });
+});
+
+describe("T011 上位政策标识（FR-009）", () => {
+  test("列表行显示政策层级徽标（国家/省/市，自绘小徽标）", async () => {
+    const w = await mountPage();
+    const badges = w.findAll('[data-testid="level-badge"]');
+    expect(badges.length).toBe(3);
+    const texts = badges.map((b) => b.text());
+    expect(texts).toContain("省");
+    expect(texts).toContain("市");
+    expect(texts).toContain("国家");
+  });
+
+  test("按域筛选可命中上位文件（国务院令第350号 归公积金域）", async () => {
+    const w = await mountPage();
+    const chips = w.findAll('[data-testid="category-chip"]');
+    await chips.find((c) => c.text().includes("公积金"))!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("住房公积金管理条例");
+    expect(w.text()).toContain("国务院令第350号");
+    const badges = w.findAll('[data-testid="level-badge"]');
+    expect(badges.map((b) => b.text())).toContain("国家");
   });
 });

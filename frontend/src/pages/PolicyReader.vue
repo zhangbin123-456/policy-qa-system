@@ -131,7 +131,9 @@ const META_ROWS = computed(() => {
               <dt class="w-16 shrink-0 text-[12px] text-slate-500">{{ row.label }}</dt>
               <dd
                 class="text-[13px] text-slate-800"
-                :class="{ 'font-mono': row.mono }"
+                :class="row.label === '政策层级'
+                  ? 'inline-block rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-4 text-slate-600'
+                  : { 'font-mono': row.mono }"
                 :data-testid="row.testid"
               >
                 {{ row.value }}
