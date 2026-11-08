@@ -8,30 +8,24 @@
  */
 import type { CategoryConfig } from "../config/home-config";
 
-const props = defineProps<{ category: CategoryConfig }>();
+defineProps<{ category: CategoryConfig }>();
 const emit = defineEmits<{
   category: [name: string];
   subcategory: [word: string];
 }>();
 
-/** 审查 2：键盘事件只响应卡片自身（子类按钮冒泡的 Enter/Space 不触发卡片跳转） */
-function onCardKeydown(e: KeyboardEvent): void {
-  if (e.target !== e.currentTarget) return;
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault(); // div role=button 无原生按键行为，防 Space 滚动页面
-    emit("category", props.category.name);
-  }
-}
+/**
+ * 审查二轮 #7：卡片根不再 role=button（嵌套真实 button 是 axe
+ * nested-interactive serious 违规，且屏幕阅读器把整卡宣报为单按钮）；
+ * 卡片级点击保留鼠标交互（cursor-pointer），键盘可达性由子类真实按钮承担。
+ */
 </script>
 
 <template>
   <div
     data-testid="category-card"
-    role="button"
-    tabindex="0"
     class="cursor-pointer rounded-lg border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
     @click="emit('category', category.name)"
-    @keydown="onCardKeydown"
   >
     <div class="flex items-center gap-3">
       <span

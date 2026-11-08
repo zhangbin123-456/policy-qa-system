@@ -12,10 +12,23 @@ import PolicyReader from "./pages/PolicyReader.vue";
  *   /policies?category=.. → PolicyLibrary（004 政策库，预选/预填）
  *   /policies/:doc_no     → PolicyReader（004 阅读页）
  * 未知路径 → HomePage（第一屏不报错）。
- * 组件切换用 shallowRef（组件对象不转响应式代理，004 main.ts 同款理由）。
+ *
+ * 审查二轮 #1（系统性缺陷修复）：route 为 { comp, key } 对象而非裸组件引用——
+ * 同组件导航（阅读页 A→B、政策库不同筛选参数间前进后退）时 key=完整 URL 变化，
+ * 渲染层 h(comp, { key }) 强制重挂载，页面 setup 一次性读 URL 才与地址栏一致。
  */
 
-const page: ShallowRef<Component> = shallowRef(resolvePath(window.location.pathname));
+export interface RouteState {
+  comp: Component;
+  /** 完整 URL（pathname+search）：渲染 key，同组件不同 URL 强制重挂载 */
+  key: string;
+}
+
+function buildRoute(): RouteState {
+  return { comp: resolvePath(window.location.pathname), key: currentPath() };
+}
+
+const route: ShallowRef<RouteState> = shallowRef(buildRoute());
 
 function resolvePath(pathname: string): Component {
   // 尾斜杠归一（/policies/ ≡ /policies；审查 9）
@@ -40,7 +53,15 @@ export function navigate(url: string): void {
   if (currentPath() === url) return;
   window.history.pushState({}, "", url);
   window.scrollTo(0, 0);
-  page.value = resolvePath(window.location.pathname);
+  route.value = buildRoute();
+}
+
+/** 站内链接点击（审查二轮 #6）：修饰键/非左键放行浏览器默认行为
+ *  （ctrl/cmd+click 新标签、shift+click 新窗口）；普通左键走 SPA 导航 */
+export function linkNavigate(e: MouseEvent, url: string): void {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  navigate(url);
 }
 
 /** 旧 hash 链接/书签迁移：#/xxx → /xxx（004 时代的 URL 形态；审查 10） */
@@ -54,24 +75,34 @@ function migrateHash(): void {
 let inited = false;
 
 /** 初始化路由：迁移旧 hash → 绑定 popstate（浏览器前进/后退）并按当前 URL 同步组件 */
-export function initRouter(): { page: ShallowRef<Component>; cleanup: () => void } {
+export function initRouter(): { route: ShallowRef<RouteState>; cleanup: () => void } {
   migrateHash();
-  page.value = resolvePath(window.location.pathname);
+  route.value = buildRoute();
   if (!inited) {
     inited = true;
     window.addEventListener("popstate", onPopState);
+    // 审查二轮 #9：SPA 运行期 hash 变化（粘贴旧 #/ 书签）→ 迁移并导航
+    window.addEventListener("hashchange", onHashChange);
   }
   return {
-    page,
+    route,
     cleanup: () => {
       if (inited) {
         inited = false;
         window.removeEventListener("popstate", onPopState);
+        window.removeEventListener("hashchange", onHashChange);
       }
     },
   };
 }
 
 function onPopState(): void {
-  page.value = resolvePath(window.location.pathname);
+  route.value = buildRoute();
+}
+
+function onHashChange(): void {
+  const h = window.location.hash;
+  if (h.startsWith("#/")) {
+    navigate(h.slice(1));
+  }
 }

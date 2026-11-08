@@ -18,7 +18,7 @@ import CategoryCard from "../components/CategoryCard.vue";
 import FaqList from "../components/FaqList.vue";
 import { homeConfig } from "../config/home-config";
 import { isValidQuestion } from "../lib/question";
-import { navigate } from "../router";
+import { navigate, linkNavigate } from "../router";
 
 const lastUpdated = ref("");
 const total = ref(0);
@@ -110,13 +110,13 @@ function goSubcategory(word: string): void {
           <a
             href="/qa"
             class="text-slate-600 transition-colors hover:text-slate-900"
-            @click.prevent="navigate('/qa')"
+            @click="linkNavigate($event, '/qa')"
           >智能政策问答</a>
           <a
             data-testid="library-entry"
             href="/policies"
             class="text-slate-600 transition-colors hover:text-slate-900"
-            @click.prevent="navigate('/policies')"
+            @click="linkNavigate($event, '/policies')"
           >政策库</a>
         </nav>
       </div>

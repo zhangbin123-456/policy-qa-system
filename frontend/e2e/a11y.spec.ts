@@ -9,6 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
  */
 
 const PAGES = [
+  { name: "首页", path: "/" },
   { name: "政策库列表页", path: "/policies" },
   {
     name: "政策阅读页",

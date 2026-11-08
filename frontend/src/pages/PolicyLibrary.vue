@@ -11,7 +11,7 @@
 import { onMounted, ref } from "vue";
 import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
 import ValidityBadge from "../components/ValidityBadge.vue";
-import { navigate } from "../router";
+import { linkNavigate } from "../router";
 
 type ListItem = {
   doc_no: string;
@@ -285,7 +285,7 @@ function changePage(): void {
                 data-testid="row-title-link"
                 class="font-medium text-slate-900 hover:text-[#1D4ED8]"
                 :href="'/policies/' + encodeURIComponent(row.doc_no)"
-                @click.prevent="navigate('/policies/' + encodeURIComponent(row.doc_no))"
+                @click="linkNavigate($event, '/policies/' + encodeURIComponent(row.doc_no))"
               >
                 {{ row.title }}
               </a>

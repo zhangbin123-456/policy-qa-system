@@ -11,7 +11,7 @@
 import { computed, onMounted, ref } from "vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
 import PolicyMarkdown from "../components/PolicyMarkdown";
-import { navigate } from "../router";
+import { linkNavigate } from "../router";
 
 type Detail = {
   doc_no: string;
@@ -29,14 +29,17 @@ type Detail = {
   parse_warning: boolean;
 };
 
-/** pathname 末段 → 文号（URL 解码；畸形 % 序列原样回退；005 路由改造：hash → history） */
+/** pathname 末段 → 文号（URL 解码；畸形 % 序列原样回退；005 路由改造：hash → history）
+ *  审查二轮 #5：末段 trimEnd 尾斜杠（/policies/<doc_no>/ 手输/旧链接不当 404） */
 const docNo = computed(() => {
   const m = /^\/policies\/(.+)$/.exec(window.location.pathname);
   if (!m) return "";
+  const seg = m[1].replace(/\/+$/, "");
+  if (!seg) return "";
   try {
-    return decodeURIComponent(m[1]);
+    return decodeURIComponent(seg);
   } catch {
-    return m[1];
+    return seg;
   }
 });
 
@@ -93,7 +96,7 @@ const META_ROWS = computed(() => {
         data-testid="back-link"
         class="mb-3 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
         href="/policies"
-        @click.prevent="navigate('/policies')"
+        @click="linkNavigate($event, '/policies')"
       >
         <span class="material-symbols-outlined text-[16px]">arrow_back</span>
         返回政策库
@@ -162,7 +165,7 @@ const META_ROWS = computed(() => {
             <a
               class="font-mono font-semibold underline"
               :href="'/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
-              @click.prevent="navigate('/policies/' + encodeURIComponent(detail.supersedes.doc_no))"
+              @click="linkNavigate($event, '/policies/' + encodeURIComponent(detail.supersedes.doc_no))"
             >
               {{ detail.supersedes.doc_no }}
             </a>

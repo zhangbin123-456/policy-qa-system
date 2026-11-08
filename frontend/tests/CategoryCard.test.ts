@@ -40,28 +40,22 @@ describe("CategoryCard", () => {
     expect(w.emitted("category")).toBeUndefined();
   });
 
-  test("根元素是整卡点击目标（键盘可聚焦，a11y）", () => {
+  test("审查二轮 #7：根节点无 role=button（nested-interactive 违规已除），子类为真实 button", () => {
     const w = mount(CategoryCard, { props: { category: CATEGORY } });
-    expect(w.attributes("role")).toBe("button");
-    expect(w.attributes("tabindex")).toBe("0");
+    expect(w.attributes("role")).toBeUndefined();
+    expect(w.attributes("tabindex")).toBeUndefined();
+    const subs = w.findAll('[data-testid="subcategory-entry"]');
+    expect(subs.length).toBe(3);
+    for (const s of subs) {
+      expect(s.element.tagName).toBe("BUTTON"); // 键盘可达性由真实按钮承担
+    }
   });
 
-  test("审查 2：子类按钮键盘事件不冒泡成卡片跳转（Space/Enter）", async () => {
+  test("子类按钮点击不冒泡成卡片跳转（.stop）", async () => {
     const w = mount(CategoryCard, { props: { category: CATEGORY } });
     const sub = w.findAll('[data-testid="subcategory-entry"]')[0];
-    await sub.trigger("keydown", { key: " " });
-    await sub.trigger("keydown", { key: "Enter" });
-    expect(w.emitted("category")).toBeUndefined();
-    // 子类自身按钮的 click（键盘激活原生触发）仍 emit subcategory
     await sub.trigger("click");
+    expect(w.emitted("category")).toBeUndefined();
     expect(w.emitted("subcategory")).toEqual([["提取"]]);
-  });
-
-  test("审查 2：卡片自身键盘 Enter/Space 触发 category 跳转", async () => {
-    const w = mount(CategoryCard, { props: { category: CATEGORY } });
-    await w.trigger("keydown", { key: "Enter" });
-    expect(w.emitted("category")).toEqual([["公积金"]]);
-    await w.trigger("keydown", { key: " " });
-    expect(w.emitted("category")).toEqual([["公积金"], ["公积金"]]);
   });
 });

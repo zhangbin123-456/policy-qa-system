@@ -331,6 +331,11 @@ describe("T011 上位政策标识（FR-009）", () => {
 });
 
 describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
+  // 审查二轮 #10：URL 复位移入 afterEach（断言失败也不泄漏给后续 describe）
+  afterEach(() => {
+    window.history.replaceState({}, "", "/");
+  });
+
   test("?keyword=提取 → 搜索框预填且首次列表请求带 keyword", async () => {
     window.history.replaceState({}, "", "/policies?keyword=" + encodeURIComponent("提取"));
     installFetch();
@@ -345,7 +350,6 @@ describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
       .filter((u) => u.includes("page_size=20"));
     expect(listCalls.length).toBeGreaterThan(0);
     expect(listCalls[0]).toContain("keyword=" + encodeURIComponent("提取"));
-    window.history.replaceState({}, "", "/");
   });
 
   test("?keyword= 与 ?category= 组合预选（005 双参数场景）", async () => {
@@ -362,7 +366,6 @@ describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
       .filter((u) => u.includes("page_size=20"));
     expect(listCalls[0]).toContain("category=" + encodeURIComponent("公积金"));
     expect(listCalls[0]).toContain("keyword=" + encodeURIComponent("贷款"));
-    window.history.replaceState({}, "", "/");
   });
 
   test("?validity=all 预选（005 T009 子类跳转时效口径）", async () => {
@@ -376,7 +379,6 @@ describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
       .map((c) => String(c[0]))
       .filter((u) => u.includes("page_size=20"));
     expect(listCalls[0]).toContain("validity=all");
-    window.history.replaceState({}, "", "/");
   });
 
   test("?validity=非法值 → 回落默认 current（防御性）", async () => {
@@ -389,14 +391,12 @@ describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
       .map((c) => String(c[0]))
       .filter((u) => u.includes("page_size=20"));
     expect(listCalls[0]).toContain("validity=current");
-    window.history.replaceState({}, "", "/");
   });
 
   test("无 ?keyword= → 搜索框空（004 回归）", async () => {
     window.history.replaceState({}, "", "/policies");
     const w = await mountPage();
     expect((w.find('[data-testid="search-input"]').element as HTMLInputElement).value).toBe("");
-    window.history.replaceState({}, "", "/");
   });
 });
 

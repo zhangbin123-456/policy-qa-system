@@ -109,6 +109,13 @@ describe("PolicyReader 政策阅读页", () => {
     const url = String(vi.mocked(fetch).mock.calls[0][0]);
     expect(url).toContain("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
   });
+
+  test("审查二轮 #5：尾斜杠 URL 不当 404（文号 trim 尾斜杠）", async () => {
+    await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号") + "/");
+    const url = String(vi.mocked(fetch).mock.calls[0][0]);
+    expect(url).toContain("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    expect(url).not.toContain("%2F");
+  });
 });
 
 describe("T008 降级路径（FR-007）", () => {

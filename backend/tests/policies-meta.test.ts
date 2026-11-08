@@ -81,9 +81,11 @@ describe("GET /policies/meta 端点", () => {
     const body = await res.json();
     // total：全部文件（含已废止——meta 语义是"收录总数"，非现行数）
     expect(body.total).toBe(3);
-    // last_updated：与 DB 侧同口径比对（to_char 同格式，零时区歧义）
+    // last_updated：与端点同口径比对（同样 AT TIME ZONE 'Asia/Shanghai'——
+    // 审查二轮 #3：会话时区可能是 UTC，比对查询必须与端点同口径）
     const db = await pool.query<{ d: string }>(
-      `SELECT to_char(max(updated_at), 'YYYY-MM-DD') AS d FROM policies`);
+      `SELECT to_char(max(updated_at) AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS d
+       FROM policies`);
     expect(body.last_updated).toBe(db.rows[0].d);
     expect(body.last_updated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
@@ -97,7 +99,8 @@ describe("GET /policies/meta 端点", () => {
   });
 
   test("审查 4：时区口径——UTC 深夜入库显示中国日期（Asia/Shanghai）", async () => {
-    // 北京时间 2026-11-09 07:30 = UTC 2026-11-08 23:30：last_updated 必须是 11-09
+    // 构造相对时间防定时炸弹（审查二轮 #2）：取"今天 UTC 23:30"（上海必为次日），
+    // 期望值用同 SQL 动态计算——任何日期运行均成立且能区分会话 UTC 与上海时区
     await pool.query(
       `INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,
          source_url, domain, policy_level, attachment_kind, content_md, raw_meta,
@@ -106,11 +109,14 @@ describe("GET /policies/meta 端点", () => {
         ('时区四号', '郑时区〔2026〕4号', '郑州住房公积金管理中心',
          '2026-11-09', '现行有效', 'https://e.com/tz4', '公积金', '市',
          'text', '第一条。', '{"attachments":[]}',
-         '2026-11-08 23:30:00+00')`,
+         date_trunc('day', now()) + interval '23 hours 30 minutes')`,
     );
+    const expectDb = await pool.query<{ d: string }>(
+      `SELECT to_char((date_trunc('day', now()) + interval '23 hours 30 minutes')
+                       AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS d`);
     const res = await app.request("/policies/meta");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.last_updated).toBe("2026-11-09");
+    expect(body.last_updated).toBe(expectDb.rows[0].d);
   });
 });

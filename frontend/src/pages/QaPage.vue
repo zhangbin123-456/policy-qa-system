@@ -30,8 +30,12 @@ function readInitialQuestion(): string {
 const rawQ = readInitialQuestion();
 const initialQuestion = isValidQuestion(rawQ.trim()) ? rawQ.trim() : "";
 if (rawQ) {
-  // 清 query 防重入（保留 pathname；无效问题同样清，不留垃圾 URL）
-  window.history.replaceState({}, "", window.location.pathname);
+  // 清 q 参数防重入（保留其他 query——审查二轮 #4：ChatStream 惰性读取的
+  // 演示注入开关 inject_citation 也在 query 里，整串清空会吞掉它）
+  const params = new URLSearchParams(window.location.search);
+  params.delete("q");
+  const rest = params.toString();
+  window.history.replaceState({}, "", window.location.pathname + (rest ? "?" + rest : ""));
 }
 
 // ---- 003 组装（契约 citation-sidebar-contract §3） ----
