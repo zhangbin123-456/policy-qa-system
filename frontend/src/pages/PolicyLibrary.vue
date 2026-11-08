@@ -140,6 +140,14 @@ function changePage(): void {
 }
 </script>
 
+<style>
+/* L3 a11y（axe color-contrast）：EP 表头默认灰 #909399 对白底仅 3.07:1，
+   覆盖为 slate-600 #475569（7.6:1 ≥ 4.5），与设计系统中性色一致 */
+.el-table th.el-table__cell {
+  color: #475569;
+}
+</style>
+
 <template>
   <div class="min-h-screen bg-slate-50">
     <!-- 非官方声明顶栏（FR-008；文案与 _2 参考同源） -->
