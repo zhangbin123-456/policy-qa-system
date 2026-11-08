@@ -198,7 +198,7 @@ function changePage(): void {
             :key="v.value"
             type="button"
             data-testid="validity-chip"
-            class="flex items-center gap-1.5 rounded border px-3 py-1 text-[13px] font-medium transition-colors"
+            class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2.5 py-0.5 text-[13px] font-medium transition-colors"
             :class="validity === v.value
               ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
               : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'"
@@ -228,7 +228,7 @@ function changePage(): void {
           <button
             type="button"
             data-testid="search-btn"
-            class="rounded border border-[#1E40AF] px-3 py-1 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
+            class="shrink-0 whitespace-nowrap rounded border border-[#1E40AF] px-2.5 py-0.5 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
             @click="doSearch"
           >
             搜索
