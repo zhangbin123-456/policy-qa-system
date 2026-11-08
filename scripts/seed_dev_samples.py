@@ -37,6 +37,12 @@ def vec(i: int, val: float) -> str:
 
 
 def seed_dev_samples(conn) -> dict:
+    # 第四步数据采集：真实数据已入库，样例种子仅限空库演示（001 遗留 #2）
+    n = conn.execute(
+        "SELECT count(*) FROM policies WHERE domain IS NOT NULL").fetchone()[0]
+    if n > 0:
+        raise RuntimeError(
+            "real policies exist (%d rows); dev samples are for empty-db demo only" % n)
     doc_nos = [s[1] for s in SAMPLES]
     conn.execute("DELETE FROM policies WHERE doc_no = ANY(%s)", (doc_nos,))
     for title, doc_no, status, pub, repeal, note, dim, val in SAMPLES:

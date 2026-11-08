@@ -85,11 +85,11 @@ describe("app 装配层（审查修复回归）", () => {
     expect(QA_SYSTEM_PROMPT).toContain("优先引用郑州版并注明层级差异");
   });
 
-  test("M-6：parseThreshold 非数字回退 0.5（NaN 会使阈值兜底恒失效）", () => {
+  test("M-6：parseThreshold 非数字回退标定值 0.43（NaN 会使阈值兜底恒失效）", () => {
     expect(parseThreshold("0.3")).toBe(0.3);
-    expect(parseThreshold("abc")).toBe(0.5);
-    expect(parseThreshold(undefined)).toBe(0.5);
-    expect(parseThreshold("")).toBe(0.5);
+    expect(parseThreshold("abc")).toBe(0.43);
+    expect(parseThreshold(undefined)).toBe(0.43);
+    expect(parseThreshold("")).toBe(0.43);
     expect(parseThreshold("0")).toBe(0); // "0"=合法禁用值（审查 N-5 补断言）
   });
 

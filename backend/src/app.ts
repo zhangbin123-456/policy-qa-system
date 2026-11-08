@@ -23,7 +23,7 @@ export interface AppOptions {
   qaGateway?: LlmGateway;
   /** 测试注入：qa 检索（默认 HTTP 调 rag 检索服务） */
   qaRetrieve?: (question: string, domain: string) => Promise<RetrieverResult[]>;
-  /** 测试注入：相关性阈值（默认 0.5） */
+  /** 测试注入：相关性阈值（默认 0.43；2026-11-08 用户裁决 S3/S4 标定） */
   qaThreshold?: number;
   /** rag 检索服务地址（默认 http://127.0.0.1:8100） */
   ragUrl?: string;
@@ -31,9 +31,9 @@ export interface AppOptions {
 
 /** QA_THRESHOLD 解析（审查 M-6：NaN/空串会使阈值兜底恒失效；"0"=合法禁用值） */
 export function parseThreshold(v: string | undefined): number {
-  if (!v) return 0.5;
+  if (!v) return 0.43;
   const n = Number(v);
-  return Number.isFinite(n) ? n : 0.5;
+  return Number.isFinite(n) ? n : 0.43;
 }
 
 const ACCOUNT_KEYS: Record<string, string> = {

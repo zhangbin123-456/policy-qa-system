@@ -24,3 +24,7 @@ Thumbs.db
 
 # ===== 真栈编排运行产物 =====
 .devstack/
+
+# ===== 第四步数据采集产物（脚本幂等可重现） =====
+data/raw/
+data/raw_samples/

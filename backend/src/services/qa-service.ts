@@ -139,7 +139,7 @@ export const QA_SYSTEM_PROMPT =
   "4. 信息不足时明示不确定并引导官方渠道；" +
   "5. 同一问题同时存在国家版与郑州版政策时，优先引用郑州版并注明层级差异。";
 
-const DEFAULT_THRESHOLD = 0.5;
+const DEFAULT_THRESHOLD = 0.43; // 2026-11-08 用户裁决：S3/S4 真实数据标定值（原 0.5）
 const MAX_QUESTION_CHARS = 200;
 
 /** 生成上下文：问题 + 编号检索材料 + 指令（引用标记 + 表格数据 R7）
@@ -166,6 +166,37 @@ function buildUserContent(
     "【要求】结论先行、分点陈述；每条关键断言必须带引用标记 [n]（n 为文件编号）；" +
       "金额/比例/额度数据必须来自原文并带引用，不得推算。",
   ].join("\n");
+}
+
+/**
+ * 引用编号偏移流（2026-11-07 裁决：跨域聚合根治）。
+ *
+ * 跨域第二段生成时 prompt 保持局部编号（[1..k]），输出流经本变换器把
+ * [n]→[n+offset]，使答案文本全局连续。跨 chunk 边界（"[1" 与 "]" 分属
+ * 两 chunk）用尾部缓冲处理，不残留半截标记。
+ */
+export async function* offsetCitationMarks(
+  gen: AsyncGenerator<string>,
+  offset: number,
+): AsyncGenerator<string> {
+  if (offset === 0) {
+    yield* gen;
+    return;
+  }
+  let pending = "";
+  for await (const chunk of gen) {
+    const text = pending + chunk;
+    const replaced = text.replace(/\[(\d+)\]/g, (_, n) => `[${Number(n) + offset}]`);
+    const tail = replaced.match(/\[\d*$/);
+    if (tail) {
+      pending = tail[0];
+      yield replaced.slice(0, -pending.length);
+    } else {
+      pending = "";
+      yield replaced;
+    }
+  }
+  if (pending) yield pending;
 }
 
 /** 历史原文拼接（一问一答成对） */
@@ -209,23 +240,55 @@ export class QaService {
     const isFollowup = cls.is_followup && turns.length > 0;
     const ctx = isFollowup ? historyText(turns) : null;
 
-    // 3) 检索 + 生成 + 引用（单域一段；跨域按域分别回答、各自注明依据，FR-002）
+    // 3) 检索 + 生成（单域一段；跨域按域分别回答、各自注明依据，FR-002）
+    // 2026-11-07 裁决：跨域聚合根治——citations 单次 + n 全局连续 +
+    // 第二段文本偏移编号（offsetCitationMarks）
     const domains =
       cls.domains.length >= 2 ? cls.domains : [cls.domain];
     const answers: string[] = [];
+    const allHits: RetrieverResult[] = [];
     for (const domain of domains) {
-      const gen = this.answerDomain(q, domain, ctx, signal);
+      const gen = this.answerDomain(q, domain, ctx, signal, allHits.length);
       for (;;) {
         const r = await gen.next();
         if (r.done) {
-          if (r.value) answers.push(r.value);
+          if (r.value) {
+            answers.push(r.value.fullText);
+            allHits.push(...r.value.hits);
+          }
           break;
         }
         yield r.value;
       }
     }
 
-    // 4) 会话写入（FR-004：一问一答算一轮；跨域答案拼接为一轮）
+    // 4) citations 聚合单次（跨域 n 全局连续；单域等价原行为）
+    if (allHits.length > 0) {
+      yield {
+        type: "citations",
+        refs: allHits.map((h, i) => ({
+          n: i + 1,
+          policy_doc_no: h.doc_no,
+          title: h.title,
+          clause: h.clause,
+          excerpt: h.excerpt,
+          validity_status: h.status,
+          source_url: h.source_url,
+        })),
+      };
+      const guard = checkCitations(answers.join("\n"));
+      if (!guard.ok) {
+        yield {
+          type: "disclaimer",
+          text: CITATION_GUARD_MESSAGES[guard.reason ?? "no_citations"],
+        };
+      }
+      if (allHits.some((h) => h.needs_disclaimer)) {
+        yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
+      }
+    }
+
+    // 5) 会话写入（FR-004：一问一答算一轮；跨域答案拼接为一轮）
     if (answers.length > 0) {
       this.deps.sessionStore.append(sid, {
         question: q,
@@ -237,15 +300,16 @@ export class QaService {
   }
 
   /**
-   * 单域完整流程：检索 → 阈值/无结果分支 → 流式生成 → citations + disclaimer。
-   * 返回该域答案全文（供会话写入）。
+   * 单域完整流程：检索 → 阈值/无结果分支 → 流式生成（delta 经编号偏移）。
+   * 返回 { fullText, hits }（citations 由 ask() 聚合统一发）。
    */
   private async *answerDomain(
     q: string,
     domain: string,
     ctx: string | null,
     signal?: AbortSignal,
-  ): AsyncGenerator<QaEvent, string> {
+    refOffset = 0,
+  ): AsyncGenerator<QaEvent, { fullText: string; hits: RetrieverResult[] }> {
     // 检索（FR-005 消费 001 + hybrid_rerank；domain 域过滤防跨域混用文件）
     // 检索失败必须走契约 error 事件（审查 I-2：曾裸抛导致 SSE 断流）
     let hits: RetrieverResult[];
@@ -256,13 +320,13 @@ export class QaService {
         type: "error",
         message: `检索服务不可用，请稍后重试（${e instanceof Error ? e.message : String(e)}）`,
       };
-      return "";
+      return { fullText: "", hits: [] };
     }
 
     // 检索无结果（FR-008）：明示未收录 + 官方渠道引导，不发生成
     if (hits.length === 0) {
       yield { type: "delta", text: NOT_FOUND_TEXT };
-      return "";
+      return { fullText: "", hits: [] };
     }
 
     // 相关性阈值（FR-007，初始 0.5；T012 细化兜底引导）
@@ -270,12 +334,15 @@ export class QaService {
     const topScore = Math.max(...hits.map((h) => h.score));
     if (topScore < threshold) {
       yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
-      return "";
+      return { fullText: "", hits: [] };
     }
 
     // 流式生成（FR-001/011）+ 引用标记校验（T008：全文收集后标注）
     // signal 检查：断连时中止流（真实网关靠 fetch abort 抛错，这里双保险）
-    const gen = this.deps.generate(buildUserContent(q, hits, ctx), signal);
+    const gen = offsetCitationMarks(
+      this.deps.generate(buildUserContent(q, hits, ctx), signal),
+      refOffset,
+    );
     let fullText = "";
     let emitted = false;
     try {
@@ -295,39 +362,15 @@ export class QaService {
           message: DEGRADE_MESSAGE,
           cards: toValidityCards(hits),
         };
-        return "";
+        return { fullText: "", hits: [] };
       }
       // 已发 delta 后失败：degrade 与 delta 互斥（契约 §2）→ error 事件
       yield {
         type: "error",
         message: `生成中断，请重试（${e instanceof Error ? e.message : String(e)}）`,
       };
-      return "";
+      return { fullText: "", hits: [] };
     }
-    const guard = checkCitations(fullText);
-
-    // 事件组装（契约 §2：delta* → citations → (disclaimer?)）
-    yield {
-      type: "citations",
-      refs: hits.map((h, i) => ({
-        n: i + 1,
-        policy_doc_no: h.doc_no,
-        title: h.title,
-        clause: h.clause,
-        excerpt: h.excerpt,
-        validity_status: h.status,
-        source_url: h.source_url,
-      })),
-    };
-    if (!guard.ok) {
-      yield {
-        type: "disclaimer",
-        text: CITATION_GUARD_MESSAGES[guard.reason ?? "no_citations"],
-      };
-    }
-    if (hits.some((h) => h.needs_disclaimer)) {
-      yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
-    }
-    return fullText;
+    return { fullText, hits };
   }
 }

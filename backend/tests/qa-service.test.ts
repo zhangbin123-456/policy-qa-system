@@ -409,7 +409,7 @@ describe("qa-service 追问边界", () => {
 // ---- T011 跨域分支与无结果（US3，FR-002/008） ----
 
 describe("qa-service 跨域与无结果", () => {
-  test("跨域问题：分别回答并各自带 citations（不混用文件）", async () => {
+  test("跨域问题：聚合根治——单次 citations + n 全局连续 + 第二段文本偏移（2026-11-07 裁决）", async () => {
     const retrieveCalls: string[] = [];
     const deps = makeDeps({
       classify: () => ({ domain: "跨域", domains: ["公积金", "医保"], is_followup: false }),
@@ -428,14 +428,34 @@ describe("qa-service 跨域与无结果", () => {
     const types = events.map((e) => e.type);
     expect(types).toEqual([
       "start",
-      "delta", "citations", // 公积金段
-      "delta", "citations", // 医保段
+      "delta", // 公积金段：[1]
+      "delta", // 医保段：[1]→偏移为 [2]
+      "citations", // 聚合单次
       "done",
     ]);
-    const refs1 = (events[2] as { refs: { policy_doc_no: string }[] }).refs;
-    const refs2 = (events[4] as { refs: { policy_doc_no: string }[] }).refs;
-    expect(refs1.every((r) => r.policy_doc_no === "公积金-文件号")).toBe(true);
-    expect(refs2.every((r) => r.policy_doc_no === "医保-文件号")).toBe(true);
+    // 第二段 delta 文本已偏移
+    expect((events[2] as { text: string }).text).toBe("答案 [2]。");
+    // citations 单次 + n 全局连续（两域文件都在）
+    const cites = events.filter((e) => e.type === "citations");
+    expect(cites).toHaveLength(1);
+    const refs = (cites[0] as { refs: { n: number; policy_doc_no: string }[] }).refs;
+    expect(refs.map((r) => r.n)).toEqual([1, 2]);
+    expect(refs.map((r) => r.policy_doc_no)).toEqual(["公积金-文件号", "医保-文件号"]);
+  });
+
+  test("跨域第二段偏移跨 chunk 边界：[1 与 ] 分块时不漏替换", async () => {
+    const deps = makeDeps({
+      classify: () => ({ domain: "跨域", domains: ["公积金", "医保"], is_followup: false }),
+      retrieve: async (q, domain) => [hit({ doc_no: `${domain}-文件号` })],
+      generate: async function* () {
+        yield "答[1";
+        yield "]完。";
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "提取公积金和医保报销可以同时办吗");
+    const deltas = events.filter((e) => e.type === "delta").map((e) => (e as { text: string }).text);
+    expect(deltas.join("")).toBe("答[1]完。答[2]完。");
   });
 
   test("单域检索传 domain 参数（域过滤基础，US3 AC 第 19 题）", async () => {

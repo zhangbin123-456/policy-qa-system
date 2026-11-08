@@ -5,12 +5,15 @@ DB 约束（chk_supersedes_status / FK）保证非法映射被拒。
 
 
 def load_supersede_mappings(path: str) -> list[dict]:
-    """解析映射表，返回 [{doc_no, supersedes_doc_no, note}]"""
+    """解析映射表，返回 [{doc_no, supersedes_doc_no, note}]
+
+    第四步数据采集起：文号前缀从「郑政」扩展到「郑」（含郑公积金等
+    部门文号的修订链）。"""
     maps = []
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if not line.startswith("| 郑政"):
+            if not line.startswith("| 郑"):
                 continue
             parts = [p.strip() for p in line.strip("|").split("|")]
             if len(parts) < 2 or not parts[0] or not parts[1]:

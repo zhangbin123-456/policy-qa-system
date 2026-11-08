@@ -49,10 +49,11 @@ def main():
     conn.execute(open(MIGRATION, encoding="utf-8").read())
 
     # 种子：已修订源行 ×2 + 现行目标行 ×2（映射的双方，按文号去重）
+    # 第四步数据采集起：映射可链式（A→B、B→C）——源状态优先
     pairs = {}
     for m in maps:
+        pairs.setdefault(m["supersedes_doc_no"], "现行有效")
         pairs[m["doc_no"]] = "已修订"
-        pairs[m["supersedes_doc_no"]] = "现行有效"
     for doc_no, status in pairs.items():
         conn.execute(
             "INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,"
@@ -74,11 +75,11 @@ def main():
         assert row and row[0] == m["supersedes_doc_no"], f"映射查询错误: {m}"
     print("[OK] 映射查询返回现行版本 doc_no/title")
 
-    # 非法：对现行有效行挂 supersedes → DB 拒绝
+    # 非法：对现行有效行挂 supersedes → DB 拒绝（链式映射下取状态为现行有效的行）
+    current = next(d for d, s in pairs.items() if s == "现行有效")
     def bad_status():
         conn.execute(
-            "UPDATE policies SET supersedes_id = 1 WHERE doc_no = %s",
-            (maps[0]["supersedes_doc_no"],))
+            "UPDATE policies SET supersedes_id = 1 WHERE doc_no = %s", (current,))
     expect_fail(bad_status, "现行有效行挂 supersedes")
 
     conn.close()
