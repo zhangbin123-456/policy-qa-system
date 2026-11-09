@@ -24,7 +24,7 @@ test("§4 T008：点击「医保」卡片 → 政策库预选医保（时效仍�
 });
 
 test("§4 T009：9 个子类入口命中率点检（每类结果非空）", async ({ page }) => {
-  test.setTimeout(90000); // 审查 14：9 轮整页往返，负载下 30s 默认预算不足
+  test.setTimeout(90000); // 审查 14：9 轮页面往返，负载下 30s 默认预算不足
   const EXPECTED: Record<string, string> = {
     "提取": "提取",
     "贷款": "贷款",
@@ -52,8 +52,11 @@ test("§4 T009：9 个子类入口命中率点检（每类结果非空）", asyn
     await expect(page.locator('[data-testid="validity-badge"]').first())
       .toBeVisible({ timeout: 15000 });
     expect(await empty.count(), `子类「${word}」命中为空`).toBe(0);
-    // 回首页继续下一个
-    await page.goto("/");
-    await expect(page.locator('[data-testid="subcategory-entry"]').first()).toBeVisible();
+    // 四轮 #24：浏览器后退回首页（SPA popstate 重挂载，无整页重载——
+    // 原实现每轮 page.goto("/") 整页重载 9 次）
+    if (i < 8) {
+      await page.goBack();
+      await expect(page.locator('[data-testid="subcategory-entry"]').first()).toBeVisible();
+    }
   }
 });

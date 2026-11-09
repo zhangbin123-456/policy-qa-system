@@ -111,6 +111,7 @@ afterEach(() => {
   // 审查三轮 #2：syncUrl 使点击类测试也写 URL——复位必须文件级
   // （断言失败也不泄漏给后续测试/describe）
   window.history.replaceState({}, "", "/");
+  window.sessionStorage.clear();
 });
 
 describe("PolicyLibrary 政策库页", () => {
@@ -497,5 +498,71 @@ describe("切片③ 接缝粘合：503→UI 映射（与 fullstack-slice 真栈�
     await flushPromises();
     await flushPromises();
     expect(w.text()).toContain("加载失败，请稍后重试");
+  });
+});
+
+describe("四轮审查修复（2026-11-09）", () => {
+  test("四轮 #8：行点击前把当前库页 query 存入 sessionStorage（阅读页返回恢复筛选）", async () => {
+    window.history.replaceState({}, "", "/policies?category=" + encodeURIComponent("医保"));
+    const w = await mountPage();
+    await w.find('[data-testid="row-title-link"]').trigger("click");
+    expect(window.sessionStorage.getItem("policies-lib-query"))
+      .toBe("?category=" + encodeURIComponent("医保"));
+    expect(window.location.pathname).toContain("/policies/");
+  });
+
+  test("四轮 #4：?keyword= 预填先 trim 再码点安全截断（代理对不切裂）", async () => {
+    const kw = "提".repeat(100) + "🏠";
+    window.history.replaceState({}, "", "/policies?keyword=" + encodeURIComponent(kw));
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const val = (w.find('[data-testid="search-input"]').element as HTMLInputElement).value;
+    expect(val).toBe("提".repeat(100)); // 截断到 100 个码点，emoji 整体丢弃
+    expect(Array.from(val).length).toBe(100);
+  });
+
+  test("四轮 #5：?page=2abc 全数字校验——回落第 1 页（不部分解析）", async () => {
+    window.history.replaceState({}, "", "/policies?page=2abc");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("page=1");
+  });
+
+  test("四轮 #6：?page=999 越界响应 → 钳制回最后一页并回写 URL（不依赖 EP 副作用）", async () => {
+    window.history.replaceState({}, "", "/policies?page=999");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("page_size=1")) return json(countBody(25));
+      return json({ items: [ROWS[0]], total: 25, page: 999, page_size: 20, out_of_range: true });
+    }));
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(window.location.search).toBe("?page=2"); // 25 条 → 最后一页 2
+  });
+
+  test("四轮 #6：total=0 且 ?page=999 → 钳制回 1（不再永久卡越界）", async () => {
+    window.history.replaceState({}, "", "/policies?page=999");
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      json({ items: [], total: 0, page: 999, page_size: 20, out_of_range: true })));
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(window.location.search).toBe(""); // page 钳制到 1，参数清除
+  });
+
+  test("四轮 #13：挂载非法参数回写干净 URL（category/validity/page 噪音清除）", async () => {
+    window.history.replaceState({}, "", "/policies?category=xyz&validity=abc&page=2abc");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    expect(window.location.search).toBe("");
   });
 });

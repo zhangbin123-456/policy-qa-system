@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, vi } from "vitest";
-import { initRouter, navigate, currentPath, linkNavigate } from "../src/router";
+import { initRouter, navigate, currentPath, linkNavigate, policiesDocFromPath } from "../src/router";
 import HomePage from "../src/pages/HomePage.vue";
 import QaPage from "../src/pages/QaPage.vue";
 import PolicyLibrary from "../src/pages/PolicyLibrary.vue";
@@ -81,16 +81,16 @@ describe("navigate 编程式导航", () => {
     expect(currentPath()).toBe("/policies?category=" + encodeURIComponent("医保"));
   });
 
-  test("审查二轮 #6：linkNavigate 修饰键/非左键放行默认行为（新标签可开）", () => {
+  test("审查二轮 #6：linkNavigate 修饰键放行默认行为（新标签可开）", () => {
     window.history.replaceState({}, "", "/");
     const { cleanup } = initRouter();
     try {
       for (const mods of [
         { ctrlKey: true }, { metaKey: true }, { shiftKey: true },
-        { altKey: true }, { button: 2 },
+        { altKey: true },
       ]) {
         const before = window.location.pathname;
-        const e = { preventDefault: vi.fn(), ...mods, button: mods.button ?? 0 } as unknown as MouseEvent;
+        const e = { preventDefault: vi.fn(), ...mods, button: 0 } as unknown as MouseEvent;
         linkNavigate(e, "/policies");
         expect(e.preventDefault).not.toHaveBeenCalled();
         expect(window.location.pathname).toBe(before); // 不导航
@@ -99,6 +99,19 @@ describe("navigate 编程式导航", () => {
       const e2 = { preventDefault: vi.fn(), button: 0 } as unknown as MouseEvent;
       linkNavigate(e2, "/policies");
       expect(e2.preventDefault).toHaveBeenCalled();
+      expect(window.location.pathname).toBe("/policies");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("四轮 #23：button!==0 为死代码（Chromium click 恒 button=0）——synthetic button=2 走 SPA 导航", () => {
+    window.history.replaceState({}, "", "/");
+    const { cleanup } = initRouter();
+    try {
+      const e = { preventDefault: vi.fn(), button: 2 } as unknown as MouseEvent;
+      linkNavigate(e, "/policies");
+      expect(e.preventDefault).toHaveBeenCalled();
       expect(window.location.pathname).toBe("/policies");
     } finally {
       cleanup();
@@ -226,5 +239,104 @@ describe("审查修复（2026-11-08 code-review 批次）", () => {
       window.scrollTo = orig;
       cleanup();
     }
+  });
+});
+
+describe("四轮审查修复（2026-11-09 code-review 批次）", () => {
+  test("四轮 #9：旧 /?q= 书签迁移到 /qa?q=（query 全量保留）", () => {
+    window.history.replaceState({}, "", "/?q=" + encodeURIComponent("租房提取"));
+    const { route, cleanup } = initRouter();
+    try {
+      expect(window.location.pathname).toBe("/qa");
+      expect(decodeURIComponent(window.location.search.slice(3))).toBe("租房提取");
+      expect(route.value.comp).toBe(QaPage);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("四轮 #9：/ 无 ?q= 不迁移（首页正常）", () => {
+    window.history.replaceState({}, "", "/");
+    const { route, cleanup } = initRouter();
+    try {
+      expect(window.location.pathname).toBe("/");
+      expect(route.value.comp).toBe(HomePage);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("四轮 #10：hash 内无 query 时保留外层 search（/policies?category=医保#/qa 的 search 不丢）", () => {
+    window.history.replaceState({}, "", "/");
+    window.location.hash = "#/qa";
+    // 先有外层 query 再迁移（happy-dom 下 hash 与 search 可共存）
+    window.history.replaceState({}, "", "/policies?category=" + encodeURIComponent("医保") + "#/qa");
+    const { route, cleanup } = initRouter();
+    try {
+      expect(window.location.pathname).toBe("/qa");
+      expect(decodeURIComponent(window.location.search.slice(10))).toBe("医保");
+      expect(route.value.comp).toBe(QaPage);
+    } finally {
+      window.location.hash = "";
+      cleanup();
+    }
+  });
+
+  test("四轮 #10：hash 内自带 query 时以内层为准（/#/policies?category=医保）", () => {
+    window.history.replaceState({}, "", "/");
+    window.location.hash = "#/policies?category=" + encodeURIComponent("医保");
+    const { route, cleanup } = initRouter();
+    try {
+      expect(window.location.pathname).toBe("/policies");
+      expect(decodeURIComponent(window.location.search.slice(10))).toBe("医保");
+      expect(route.value.comp).toBe(PolicyLibrary);
+    } finally {
+      window.location.hash = "";
+      cleanup();
+    }
+  });
+
+  test("四轮 #11：hashchange 迁移也回顶（与 navigate/popstate 同口径）", () => {
+    window.history.replaceState({}, "", "/");
+    const { cleanup } = initRouter();
+    const calls: number[] = [];
+    const orig = window.scrollTo;
+    window.scrollTo = ((_x: number, y: number) => { calls.push(y); }) as typeof window.scrollTo;
+    try {
+      window.location.hash = "#/policies";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      expect(calls).toEqual([0]);
+    } finally {
+      window.scrollTo = orig;
+      window.location.hash = "";
+      cleanup();
+    }
+  });
+
+  test("四轮 #25：外部 replaceState 改 URL 后 navigate(当前 URL) 仍重建 route（守卫按 route.key 而非 currentPath）", () => {
+    window.history.replaceState({}, "", "/");
+    const { route, cleanup } = initRouter();
+    try {
+      navigate("/qa?q=x");
+      expect(route.value.key).toBe("/qa?q=x");
+      // 模拟 QaPage cleanup 的外部 replaceState（router 不知情）
+      window.history.replaceState({}, "", "/qa?q=y");
+      // 旧守卫按 currentPath() 比较会 no-op → route.key 失同步；
+      // 新守卫按 route.key 比较 → 重建，key 与真实 URL 一致
+      navigate("/qa?q=y");
+      expect(route.value.key).toBe("/qa?q=y");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("四轮 #22：policiesDocFromPath 共享解析（router 与 PolicyReader 同一实现）", () => {
+    expect(policiesDocFromPath("/policies/" + encodeURIComponent("郑政〔2025〕14号")))
+      .toBe("郑政〔2025〕14号");
+    expect(policiesDocFromPath("/policies/" + encodeURIComponent("郑政〔2025〕14号") + "/"))
+      .toBe("郑政〔2025〕14号"); // 尾斜杠归一
+    expect(policiesDocFromPath("/policies/%ZZ")).toBe("%ZZ"); // 畸形 % 原样回退
+    expect(policiesDocFromPath("/policies/")).toBeNull();
+    expect(policiesDocFromPath("/qa")).toBeNull();
   });
 });

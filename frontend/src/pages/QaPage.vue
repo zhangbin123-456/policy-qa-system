@@ -14,6 +14,7 @@ import CitationSidebar from "../components/CitationSidebar.vue";
 import type { CitationRef } from "../lib/citation-guard";
 import { isValidQuestion } from "../lib/question";
 import { getSearchParam } from "../lib/url-param";
+import { linkNavigate } from "../router";
 
 /** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search）。
  *  审查 1/11 修复：挂载时读取一次快照并清除 query——history 路由下刷新/
@@ -59,6 +60,16 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 
 <template>
   <div class="qa-page mx-auto max-w-6xl px-4 py-8">
+    <!-- 四轮 #12：孤岛页最小出口（2026-11-09 用户裁决；形态与 PolicyReader 返回链接同源） -->
+    <a
+      data-testid="qa-home-link"
+      class="mb-4 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
+      href="/"
+      @click="linkNavigate($event, '/')"
+    >
+      <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+      返回首页
+    </a>
     <header class="mb-6">
       <h1 class="text-2xl font-bold text-slate-900">郑州政策问答</h1>
       <p class="mt-1 text-sm text-slate-500">

@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import QaPage from "../src/pages/QaPage.vue";
+import { initRouter } from "../src/router";
 
 // T016 验证（FR-002/007/009 呈现）：对话流 + 状态块 + 引用侧栏占位（侧栏归 003）
 // 页面布局参考 stitch-export/_3（主区 + 右侧 rail）
@@ -97,6 +98,39 @@ describe("QaPage 问答页", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("四轮 #12：/qa 孤岛页出口——「返回首页」链接存在且可用（2026-11-09 用户裁决）", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([])));
+    window.history.replaceState({}, "", "/qa");
+    // 真实应用由 main.ts 启动时 initRouter（路由单例同步当前 URL）；测试同口径
+    const { cleanup } = initRouter();
+    try {
+      const w = mount(QaPage);
+      const link = w.find('[data-testid="qa-home-link"]');
+      expect(link.exists()).toBe(true);
+      expect(link.attributes("href")).toBe("/");
+      await link.trigger("click");
+      expect(window.location.pathname).toBe("/");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("四轮 S1：location mock 带 pathname——cleanup 不得把 /undefined 写入真实 history（回归）", async () => {
+    const fetchMock = vi.fn(async () => sse([]));
+    vi.stubGlobal("fetch", fetchMock);
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: { pathname: "/qa", search: "?q=" + encodeURIComponent("租房提取") },
+      writable: true,
+    });
+    mount(QaPage);
+    await waitFor(() => fetchMock.mock.calls.length > 0);
+    // 恢复真实 location 后检查 cleanup 写出的真实 history URL：
+    // 旧夹具（无 pathname）会写成 /undefined——12 条断言全盲，本测试卡住它
+    Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+    expect(window.location.pathname).toBe("/qa");
+  });
+
   test("状态块随事件出现：disclaimer 提示块渲染", async () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       sse([
@@ -108,7 +142,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -128,7 +162,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF%E6%8F%90%E5%8F%96" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -150,7 +184,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -169,7 +203,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E6%B7%B1%E5%9C%B3%E4%B9%B0%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E6%B7%B1%E5%9C%B3%E4%B9%B0%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -193,7 +227,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF&inject_citation=no_marks" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF&inject_citation=no_marks" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -216,7 +250,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -247,7 +281,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -274,7 +308,7 @@ describe("QaPage 问答页", () => {
     ));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -306,7 +340,7 @@ describe("QaPage 问答页", () => {
     }));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -351,7 +385,7 @@ describe("QaPage 问答页", () => {
     }));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -391,7 +425,7 @@ describe("QaPage 问答页", () => {
     }));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);
@@ -432,7 +466,7 @@ describe("QaPage 问答页", () => {
     }));
     const originalLocation = window.location;
     Object.defineProperty(window, "location", {
-      value: { search: "?q=%E7%A7%9F%E6%88%BF" },
+      value: { pathname: "/qa", search: "?q=%E7%A7%9F%E6%88%BF" },
       writable: true,
     });
     const wrapper = mount(QaPage);

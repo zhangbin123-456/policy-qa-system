@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe("HomePage 六要素（AC-F4-01）", () => {
   test("六要素齐全", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     // ① 非官方声明条
@@ -53,11 +53,34 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     expect(libLink.attributes("href")).toBe("/policies");
     // ⑥ 数据更新日期
     expect(w.find('[data-testid="last-updated"]').text()).toContain("2026-11-08");
-    expect(w.text()).toContain("127");
+  });
+
+  test("四轮 #14：首页收录数用现行口径（meta.current_total；2026-11-09 用户裁决）", async () => {
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
+    const w = mount(HomePage);
+    await flushPromises();
+    expect(w.text()).toContain("已收录：120 份现行政策条目");
+  });
+
+  test("四轮 S3：搜索框 maxlength=200（与 QA 输入框/后端口径一致）", async () => {
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
+    const w = mount(HomePage);
+    await flushPromises();
+    expect(w.find('[data-testid="home-search-input"]').attributes("maxlength")).toBe("200");
+  });
+
+  test("四轮 S3：超长问题（>200，程序化赋值绕过 maxlength）→ 提示且不跳转", async () => {
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
+    const w = mount(HomePage);
+    await flushPromises();
+    await w.find('[data-testid="home-search-input"]').setValue("政".repeat(201));
+    await w.find("form").trigger("submit");
+    expect(w.find('[data-testid="search-hint"]').text()).toBe("问题过长，请精简后重试");
+    expect(window.location.pathname).toBe("/");
   });
 
   test("声明条 fixed 定位（滚动时仍可见，宪法 IV / US4-AC1）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     const banner = w.find('[data-testid="disclaimer-banner"]');
@@ -66,7 +89,7 @@ describe("HomePage 六要素（AC-F4-01）", () => {
   });
 
   test("搜索框占位与按钮：提交按钮存在（T007 实现交互）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     const btn = w.find('[data-testid="home-search-btn"]');
@@ -77,7 +100,7 @@ describe("HomePage 六要素（AC-F4-01）", () => {
 
 describe("数据更新日期（FR-007 消费骨架，T010 细化）", () => {
   test("meta last_updated=null → 显示「暂无数据」", async () => {
-    installMeta({ last_updated: null, total: 0 });
+    installMeta({ last_updated: null, total: 0, current_total: 0 });
     const w = mount(HomePage);
     await flushPromises();
     expect(w.find('[data-testid="last-updated"]').text()).toContain("暂无数据");
@@ -97,7 +120,7 @@ describe("数据更新日期（FR-007 消费骨架，T010 细化）", () => {
 
 describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验证）", () => {
   test("空/纯符号提交 → 提示「请输入政策问题」且不跳转（FR-002）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     // 空输入
@@ -112,7 +135,7 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
   });
 
   test("搜索提交 → /qa?q=问题（FR-002）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     await w.find('[data-testid="home-search-input"]').setValue("租房提取公积金需要什么材料");
@@ -123,7 +146,7 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
   });
 
   test("卡片点击 → /policies?category=医保（FR-004）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     await w.findAll('[data-testid="category-card"]')[1].trigger("click");
@@ -132,7 +155,7 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
   });
 
   test("子类点击 → /policies?keyword=提取&validity=all（FR-005 + 2026-11-08 裁决时效口径）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     await w.findAll('[data-testid="subcategory-entry"]')[0].trigger("click");
@@ -142,7 +165,7 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
   });
 
   test("FAQ 点击 → /qa?q=问题（FR-003）", async () => {
-    installMeta({ last_updated: "2026-11-08", total: 127 });
+    installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
     await w.findAll('[data-testid="faq-item"]')[1].trigger("click");

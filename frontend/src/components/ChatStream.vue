@@ -74,6 +74,8 @@ interface Msg {
 
 const TICK_MS = 15;
 const MAX_CHARS = 200;
+/** 四轮 #7：进行中的 SSE 请求控制器——卸载时中止（后端继续生成 = 付费白烧） */
+let activeAbort: AbortController | null = null;
 /** DESIGN.md Bottom Layer 免责固定文案（逐字） */
 const SITE_DISCLAIMER =
   "本回答基于郑州市现行公开规范性文件生成，仅供参考，具体经办请以各行政服务窗口核验为准。";
@@ -191,6 +193,8 @@ function pushDelta(text: string): void {
 
 onBeforeUnmount(() => {
   if (timer !== null) clearTimeout(timer);
+  // 四轮 #7：卸载中止进行中的流（SSE 继续读 = 后端继续生成，付费白烧）
+  activeAbort?.abort();
 });
 
 onMounted(() => {
@@ -284,10 +288,14 @@ async function send(): Promise<void> {
   input.value = "";
 
   try {
+    // 四轮 #7：每问一个 controller——卸载即 abort（防付费白烧）
+    const controller = new AbortController();
+    activeAbort = controller;
     const res = await fetch("/qa", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: q, session_id: sessionId.value }),
+      signal: controller.signal,
     });
     if (!res.body) throw new Error("无响应流");
     const reader = res.body.getReader();

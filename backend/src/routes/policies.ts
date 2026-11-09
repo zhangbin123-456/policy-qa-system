@@ -27,14 +27,17 @@ export function policiesRoutes(pool: Pool): Hono {
       // 审查 4：TIMESTAMPTZ 按会话时区渲染（容器默认 UTC）会在北京时间
       // 00:00-08:00 入库时显示前一天——显式 AT TIME ZONE 'Asia/Shanghai'
       // 保证「更新日期」恒为中国日期（T010/SC-004）
-      const { rows } = await pool.query<{ last_updated: string | null; n: string }>(
+      const { rows } = await pool.query<{ last_updated: string | null; n: string; cn: string }>(
         `SELECT to_char(max(updated_at) AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS last_updated,
-                count(*) AS n
+                count(*) AS n,
+                count(*) FILTER (WHERE status = '现行有效') AS cn
          FROM policies`,
       );
       return c.json({
         last_updated: rows[0].last_updated, // 无数据时 to_char(NULL)=null
         total: Number(rows[0].n),
+        // 四轮 #14（2026-11-09 用户裁决）：首页收录数用现行口径
+        current_total: Number(rows[0].cn),
       });
     } catch (e) {
       console.error("[policies] meta 查询失败:", e);

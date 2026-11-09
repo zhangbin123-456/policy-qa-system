@@ -53,11 +53,11 @@ afterAll(async () => {
 });
 
 describe("GET /policies/meta 端点", () => {
-  test("空表：last_updated=null 且 total=0", async () => {
+  test("空表：last_updated=null 且 total=0、current_total=0", async () => {
     const res = await app.request("/policies/meta");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ last_updated: null, total: 0 });
+    expect(body).toEqual({ last_updated: null, total: 0, current_total: 0 });
   });
 
   test("有数据：total=3 且 last_updated=DB 侧 max(updated_at) 日期", async () => {
@@ -81,6 +81,8 @@ describe("GET /policies/meta 端点", () => {
     const body = await res.json();
     // total：全部文件（含已废止——meta 语义是"收录总数"，非现行数）
     expect(body.total).toBe(3);
+    // 四轮 #14（2026-11-09 用户裁决）：current_total 只数现行有效（首页口径）
+    expect(body.current_total).toBe(2);
     // last_updated：与端点同口径比对（同样 AT TIME ZONE 'Asia/Shanghai'——
     // 审查二轮 #3：会话时区可能是 UTC，比对查询必须与端点同口径）
     const db = await pool.query<{ d: string }>(
@@ -99,9 +101,10 @@ describe("GET /policies/meta 端点", () => {
   });
 
   test("审查 4：时区口径——UTC 深夜入库显示中国日期（Asia/Shanghai）", async () => {
-    // 构造相对时间防定时炸弹（审查二轮 #2）：取"今天 UTC 23:30"（上海必为次日），
-    // 期望值用同 SQL 动态计算——任何日期运行均成立且能区分会话 UTC 与上海时区
-    await pool.query(
+    // 四轮 #16：INSERT 与期望值原先分两条语句、各自取 now()——恰跨 UTC 午夜时
+    // 期望值算的是另一天（概率 ~1e-8 的 flake）。改为单条 RETURNING：
+    // 插入与期望值共用同一个 now()，任何时刻运行均自洽。
+    const ins = await pool.query<{ d: string }>(
       `INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,
          source_url, domain, policy_level, attachment_kind, content_md, raw_meta,
          updated_at)
@@ -109,14 +112,12 @@ describe("GET /policies/meta 端点", () => {
         ('时区四号', '郑时区〔2026〕4号', '郑州住房公积金管理中心',
          '2026-11-09', '现行有效', 'https://e.com/tz4', '公积金', '市',
          'text', '第一条。', '{"attachments":[]}',
-         date_trunc('day', now()) + interval '23 hours 30 minutes')`,
+         date_trunc('day', now()) + interval '23 hours 30 minutes')
+       RETURNING to_char(updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS d`,
     );
-    const expectDb = await pool.query<{ d: string }>(
-      `SELECT to_char((date_trunc('day', now()) + interval '23 hours 30 minutes')
-                       AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS d`);
     const res = await app.request("/policies/meta");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.last_updated).toBe(expectDb.rows[0].d);
+    expect(body.last_updated).toBe(ins.rows[0].d);
   });
 });

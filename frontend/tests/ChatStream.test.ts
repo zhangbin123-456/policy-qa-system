@@ -60,6 +60,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("四轮审查修复（2026-11-09）", () => {
+  test("四轮 #7：卸载时中止进行中的流（AbortController——付费白烧修复）", async () => {
+    let capturedSignal: AbortSignal | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? null;
+      // 永不结束的流（真实 SSE 长连接形态）
+      return new Response(new ReadableStream({ start() { /* never close */ } }), { status: 200 });
+    }));
+    const wrapper = mount(ChatStream, { props: { initialQuestion: "租房提取" } });
+    await waitFor(() => capturedSignal !== null);
+    expect(capturedSignal!.aborted).toBe(false);
+    wrapper.unmount();
+    expect(capturedSignal!.aborted).toBe(true);
+  });
+});
+
 describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
   test("渲染结论先行块（蓝色左边线）+ 免责声明层；分点合成区占位已移除（003 侧栏取代）", () => {
     const wrapper = mountWith([]);

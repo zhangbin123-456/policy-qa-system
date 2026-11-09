@@ -15,34 +15,43 @@
  */
 import { onMounted, ref } from "vue";
 import CategoryCard from "../components/CategoryCard.vue";
+import DisclaimerBar from "../components/DisclaimerBar.vue";
 import FaqList from "../components/FaqList.vue";
 import { homeConfig } from "../config/home-config";
+import { fetchTimed } from "../lib/fetch-timeout";
 import { isValidQuestion } from "../lib/question";
 import { navigate, linkNavigate } from "../router";
 
 const lastUpdated = ref("");
-const total = ref(0);
+/** 四轮 #14：收录数用现行口径（meta.current_total；2026-11-09 用户裁决，
+ *  与政策库默认「现行政策条目」一致） */
+const currentTotal = ref(0);
 const searchText = ref("");
 const searchHint = ref("");
 
 onMounted(async () => {
   try {
-    // 韧性：8s 超时（与 004 列表/详情同口径）
-    const res = await fetch("/policies/meta", { signal: AbortSignal.timeout(8000) });
+    // 韧性：8s 超时（与 004 列表/详情同口径；四轮 #21 统一 helper）
+    const res = await fetchTimed("/policies/meta");
     if (!res.ok) return; // 失败 → 保持空串，渲染"暂无数据"
-    const body = (await res.json()) as { last_updated: string | null; total: number };
+    const body = (await res.json()) as { last_updated: string | null; total: number; current_total: number };
     lastUpdated.value = body.last_updated ?? "";
-    total.value = body.total;
+    currentTotal.value = body.current_total ?? 0;
   } catch {
     // 网络错误同样走"暂无数据"
   }
 });
 
-/** 搜索提交（FR-002）：空/纯符号 → 提示"请输入政策问题"且不跳转 */
+/** 搜索提交（FR-002）：空/纯符号 → 提示"请输入政策问题"且不跳转；
+ *  四轮 S3：>200 字（程序化赋值绕过 maxlength）→ 提示且不跳转（与 QA 页同口径） */
 function onSearchSubmit(): void {
   const q = searchText.value.trim();
   if (!isValidQuestion(q)) {
     searchHint.value = "请输入政策问题";
+    return;
+  }
+  if (q.length > 200) {
+    searchHint.value = "问题过长，请精简后重试";
     return;
   }
   searchHint.value = "";
@@ -71,12 +80,8 @@ function goSubcategory(word: string): void {
       data-testid="disclaimer-banner"
       class="fixed top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur-md"
     >
-      <div class="border-b border-slate-100 bg-slate-50 px-6 py-1">
-        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          <p class="flex items-center gap-1 text-xs text-slate-600">
-            <span class="material-symbols-outlined text-[16px] text-[#006398]" aria-hidden="true">info</span>
-            <span class="font-medium">非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。</span>
-          </p>
+      <DisclaimerBar variant="home">
+        <template #right>
           <p class="flex items-center gap-4 font-mono text-xs text-slate-600">
             <span class="inline-flex items-center gap-1">
               <span class="h-1.5 w-1.5 rounded-full bg-[#006398]" aria-hidden="true"></span>
@@ -86,12 +91,12 @@ function goSubcategory(word: string): void {
             </span>
             <span class="inline-flex items-center gap-1">
               <span class="h-1.5 w-1.5 rounded-full bg-[#1E40AF]" aria-hidden="true"></span>
-              <span v-if="total > 0">已收录：{{ total }} 份政策文件</span>
+              <span v-if="currentTotal > 0">已收录：{{ currentTotal }} 份现行政策条目</span>
               <span v-else>已收录：暂无</span>
             </span>
           </p>
-        </div>
-      </div>
+        </template>
+      </DisclaimerBar>
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <div class="flex items-center gap-3">
           <span class="flex h-10 w-10 items-center justify-center rounded-md bg-[#1E40AF] text-white shadow-sm" aria-hidden="true">
@@ -142,6 +147,7 @@ function goSubcategory(word: string): void {
             v-model="searchText"
             data-testid="home-search-input"
             type="text"
+            maxlength="200"
             class="w-full bg-transparent py-2 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
             :placeholder="homeConfig.searchPlaceholder"
             aria-label="搜索政策问题"

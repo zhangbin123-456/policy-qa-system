@@ -48,13 +48,13 @@ test("§5 T010：首页日期与 meta 端点值一致（误差 <1 天，FR-007/S
   // 直接消费 meta API 取真实值（同源比对零时区歧义）
   const meta = await page.request.get("/policies/meta");
   expect(meta.ok()).toBe(true);
-  const body = await meta.json() as { last_updated: string | null; total: number };
+  const body = await meta.json() as { last_updated: string | null; total: number; current_total: number };
   expect(body.last_updated).toBeTruthy();
   await page.goto("/");
   // 审查 13：用自动重试断言（非一次性 textContent——与 onMounted meta fetch 竞态防 flake）
   await expect(page.locator('[data-testid="last-updated"]'))
     .toContainText(body.last_updated!);
-  // 收录数与 meta total 一致（声明条另一状态点）
+  // 收录数与 meta current_total 一致（四轮 #14：首页现行口径）
   const banner = page.locator('[data-testid="disclaimer-banner"]');
-  await expect(banner).toContainText(`已收录：${body.total} 份政策文件`);
+  await expect(banner).toContainText(`已收录：${body.current_total} 份现行政策条目`);
 });

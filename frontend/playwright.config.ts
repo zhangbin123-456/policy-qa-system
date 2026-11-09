@@ -21,10 +21,13 @@ export default defineConfig({
   projects: [
     {
       name: "chromium-desktop",
+      // 四轮 S2：preview.spec 归独立配置 playwright.preview.config.ts 跑
+      testIgnore: /preview\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } },
     },
     {
       name: "chromium-tablet",
+      testIgnore: /preview\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } },
     },
   ],

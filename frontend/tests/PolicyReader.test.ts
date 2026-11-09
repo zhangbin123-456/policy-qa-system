@@ -50,6 +50,7 @@ async function mountReader(path: string) {
 afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState({}, "", "/");
+  window.sessionStorage.clear();
 });
 
 describe("PolicyReader 政策阅读页", () => {
@@ -144,6 +145,28 @@ describe("T008 降级路径（FR-007）", () => {
     expect(w.text()).toContain("部分内容解析异常，以官方原文为准");
     expect(w.text()).toContain("可解析部分");
     expect(w.find('[data-testid="clause-no"]').exists()).toBe(true);
+  });
+});
+
+describe("四轮审查修复（2026-11-09）", () => {
+  test("四轮 #8：返回政策库保留上次筛选（PolicyLibrary 行点击存入 sessionStorage）", async () => {
+    window.sessionStorage.setItem("policies-lib-query",
+      "?category=" + encodeURIComponent("医保") + "&validity=all");
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    const back = w.find('[data-testid="back-link"]');
+    expect(back.attributes("href")).toBe(
+      "/policies?category=" + encodeURIComponent("医保") + "&validity=all");
+    await back.trigger("click");
+    expect(window.location.pathname).toBe("/policies");
+    expect(window.location.search).toContain("category=" + encodeURIComponent("医保"));
+    expect(window.location.search).toContain("validity=all");
+  });
+
+  test("四轮 #8：直接进入（无 sessionStorage 记录）→ 返回裸 /policies", async () => {
+    const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
+    await w.find('[data-testid="back-link"]').trigger("click");
+    expect(window.location.pathname).toBe("/policies");
+    expect(window.location.search).toBe("");
   });
 });
 
