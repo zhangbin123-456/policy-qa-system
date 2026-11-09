@@ -198,7 +198,8 @@ function saveLibQuery(e: MouseEvent, url: string): void {
 
 <style>
 /* L3 a11y（axe color-contrast）：EP 表头默认灰 #909399 对白底仅 3.07:1，
-   覆盖为 slate-600 #475569（7.6:1 ≥ 4.5），与设计系统中性色一致 */
+   覆盖为 slate-600 #475569（7.6:1 ≥ 4.5）——DESIGN.md Neutral & Mode Tokens
+   「Muted Table-Header」（2026-11-09 入约，token lint 门契约内） */
 .el-table th.el-table__cell {
   color: #475569;
 }
