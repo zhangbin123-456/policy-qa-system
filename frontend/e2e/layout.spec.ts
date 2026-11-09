@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
  * 阅读页角标被长标题挤压到 71×54（"现行有效"换行堆叠）。
  */
 test("搜索按钮紧凑且文字单行（h≤32）", async ({ page }) => {
-  await page.goto("/#/policies");
+  await page.goto("/policies");
   await page.waitForSelector('[data-testid="search-btn"]');
   const box = await page.locator('[data-testid="search-btn"]')
     .evaluate((el) => {
@@ -18,7 +18,7 @@ test("搜索按钮紧凑且文字单行（h≤32）", async ({ page }) => {
 });
 
 test("现行有效状态 chip 紧凑且文字单行（h≤28）", async ({ page }) => {
-  await page.goto("/#/policies");
+  await page.goto("/policies");
   await page.waitForSelector('[data-testid="validity-chip"]');
   const chip = page.locator('[data-testid="validity-chip"]').first();
   const box = await chip.evaluate((el) => {
@@ -30,7 +30,7 @@ test("现行有效状态 chip 紧凑且文字单行（h≤28）", async ({ page 
 });
 
 test("阅读页时效角标不被长标题挤压换行（h≤32）", async ({ page }) => {
-  await page.goto("/#/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
+  await page.goto("/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
   await page.waitForSelector('[data-testid="validity-badge"]');
   const badge = page.locator('[data-testid="validity-badge"]').first();
   const box = await badge.evaluate((el) => {
@@ -42,7 +42,7 @@ test("阅读页时效角标不被长标题挤压换行（h≤32）", async ({ pa
 });
 
 test("列表表格内角标文字单行", async ({ page }) => {
-  await page.goto("/#/policies");
+  await page.goto("/policies");
   await page.waitForSelector('[data-testid="row-docno"]');
   const wraps = await page.locator('[data-testid="validity-badge"]')
     .evaluateAll((els) => els.map((el) => el.scrollHeight > el.clientHeight + 1));

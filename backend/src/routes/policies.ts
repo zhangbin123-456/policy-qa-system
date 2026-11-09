@@ -20,6 +20,31 @@ function intQuery(raw: string | undefined, fallback: number): number {
 export function policiesRoutes(pool: Pool): Hono {
   const app = new Hono();
 
+  // 005 T002：GET /policies/meta（004 契约 v1.1 §4，005 首页数据更新日期消费）。
+  // 必须注册在 /policies/:doc_no 之前，否则 "meta" 会被文号参数吞掉。
+  app.get("/policies/meta", async (c) => {
+    try {
+      // 审查 4：TIMESTAMPTZ 按会话时区渲染（容器默认 UTC）会在北京时间
+      // 00:00-08:00 入库时显示前一天——显式 AT TIME ZONE 'Asia/Shanghai'
+      // 保证「更新日期」恒为中国日期（T010/SC-004）
+      const { rows } = await pool.query<{ last_updated: string | null; n: string; cn: string }>(
+        `SELECT to_char(max(updated_at) AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS last_updated,
+                count(*) AS n,
+                count(*) FILTER (WHERE status = '现行有效') AS cn
+         FROM policies`,
+      );
+      return c.json({
+        last_updated: rows[0].last_updated, // 无数据时 to_char(NULL)=null
+        total: Number(rows[0].n),
+        // 四轮 #14（2026-11-09 用户裁决）：首页收录数用现行口径
+        current_total: Number(rows[0].cn),
+      });
+    } catch (e) {
+      console.error("[policies] meta 查询失败:", e);
+      return c.json({ error: "服务暂时不可用，请稍后重试" }, 503);
+    }
+  });
+
   app.get("/policies", async (c) => {
     const category = c.req.query("category") ?? "all";
     if (!CATEGORIES.has(category)) {

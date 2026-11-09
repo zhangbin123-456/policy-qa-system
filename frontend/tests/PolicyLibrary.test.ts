@@ -108,6 +108,10 @@ async function mountPage() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // 审查三轮 #2：syncUrl 使点击类测试也写 URL——复位必须文件级
+  // （断言失败也不泄漏给后续测试/describe）
+  window.history.replaceState({}, "", "/");
+  window.sessionStorage.clear();
 });
 
 describe("PolicyLibrary 政策库页", () => {
@@ -182,11 +186,11 @@ describe("PolicyLibrary 政策库页", () => {
     expect(docNo.classes()).toContain("font-mono");
   });
 
-  test("标题链接指向阅读页锚点（#/policies/<doc_no>）", async () => {
+  test("标题链接指向阅读页路径（/policies/<doc_no>，005 路由改造）", async () => {
     const w = await mountPage();
     const link = w.find('[data-testid="row-title-link"]');
     expect(link.attributes("href")).toBe(
-      "#/policies/" + encodeURIComponent("郑医保办〔2024〕1号"),
+      "/policies/" + encodeURIComponent("郑医保办〔2024〕1号"),
     );
   });
 });
@@ -330,6 +334,110 @@ describe("T011 上位政策标识（FR-009）", () => {
   });
 });
 
+describe("005 T009：keyword URL 预填（FR-005 消费端）", () => {
+  test("?keyword=提取 → 搜索框预填且首次列表请求带 keyword", async () => {
+    window.history.replaceState({}, "", "/policies?keyword=" + encodeURIComponent("提取"));
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const input = w.find('[data-testid="search-input"]');
+    expect((input.element as HTMLInputElement).value).toBe("提取");
+    // 首次列表请求 URL 带 keyword（挂载即执行搜索）
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls.length).toBeGreaterThan(0);
+    expect(listCalls[0]).toContain("keyword=" + encodeURIComponent("提取"));
+  });
+
+  test("?keyword= 与 ?category= 组合预选（005 双参数场景）", async () => {
+    window.history.replaceState({}, "",
+      "/policies?category=" + encodeURIComponent("公积金") +
+      "&keyword=" + encodeURIComponent("贷款"));
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect((w.find('[data-testid="search-input"]').element as HTMLInputElement).value).toBe("贷款");
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("category=" + encodeURIComponent("公积金"));
+    expect(listCalls[0]).toContain("keyword=" + encodeURIComponent("贷款"));
+  });
+
+  test("?validity=all 预选（005 T009 子类跳转时效口径）", async () => {
+    window.history.replaceState({}, "",
+      "/policies?keyword=" + encodeURIComponent("贷款") + "&validity=all");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("validity=all");
+  });
+
+  test("?validity=非法值 → 回落默认 current（防御性）", async () => {
+    window.history.replaceState({}, "", "/policies?validity=xyz");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("validity=current");
+  });
+
+  test("审查三轮 #2：筛选变化 replaceState 同步 URL（F5 可恢复）", async () => {
+    window.history.replaceState({}, "", "/policies");
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    // 切分类（chip 文本含计数，用 contains 匹配）
+    const catChip = w.findAll('[data-testid="category-chip"]')
+      .find((c) => c.text().includes("医保"));
+    expect(catChip).toBeDefined();
+    await catChip!.trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("category=" + encodeURIComponent("医保"));
+    // 切时效
+    const valChip = w.findAll('[data-testid="validity-chip"]')
+      .find((c) => c.text().includes("全部时效"));
+    expect(valChip).toBeDefined();
+    await valChip!.trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("validity=all");
+    // 搜索
+    await w.find('[data-testid="search-input"]').setValue("贷款");
+    await w.find('[data-testid="search-btn"]').trigger("click");
+    await flushPromises();
+    expect(window.location.search).toContain("keyword=" + encodeURIComponent("贷款"));
+  });
+
+  test("审查三轮 #2：?page=N 挂载恢复页码", async () => {
+    window.history.replaceState({}, "", "/policies?page=3");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("page=3");
+  });
+
+  test("无 ?keyword= → 搜索框空（004 回归）", async () => {
+    window.history.replaceState({}, "", "/policies");
+    const w = await mountPage();
+    expect((w.find('[data-testid="search-input"]').element as HTMLInputElement).value).toBe("");
+  });
+});
+
 describe("响应式容器（用户裁决 2026-11-08：仅兼容 ≥768px）", () => {
   test("列表容器横向滚动包裹（768px 视口表格溢出时容器内滚动，页面无横向滚动）", async () => {
     const w = await mountPage();
@@ -390,5 +498,71 @@ describe("切片③ 接缝粘合：503→UI 映射（与 fullstack-slice 真栈�
     await flushPromises();
     await flushPromises();
     expect(w.text()).toContain("加载失败，请稍后重试");
+  });
+});
+
+describe("四轮审查修复（2026-11-09）", () => {
+  test("四轮 #8：行点击前把当前库页 query 存入 sessionStorage（阅读页返回恢复筛选）", async () => {
+    window.history.replaceState({}, "", "/policies?category=" + encodeURIComponent("医保"));
+    const w = await mountPage();
+    await w.find('[data-testid="row-title-link"]').trigger("click");
+    expect(window.sessionStorage.getItem("policies-lib-query"))
+      .toBe("?category=" + encodeURIComponent("医保"));
+    expect(window.location.pathname).toContain("/policies/");
+  });
+
+  test("四轮 #4：?keyword= 预填先 trim 再码点安全截断（代理对不切裂）", async () => {
+    const kw = "提".repeat(100) + "🏠";
+    window.history.replaceState({}, "", "/policies?keyword=" + encodeURIComponent(kw));
+    installFetch();
+    const w = mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const val = (w.find('[data-testid="search-input"]').element as HTMLInputElement).value;
+    expect(val).toBe("提".repeat(100)); // 截断到 100 个码点，emoji 整体丢弃
+    expect(Array.from(val).length).toBe(100);
+  });
+
+  test("四轮 #5：?page=2abc 全数字校验——回落第 1 页（不部分解析）", async () => {
+    window.history.replaceState({}, "", "/policies?page=2abc");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    const listCalls = vi.mocked(fetch).mock.calls
+      .map((c) => String(c[0]))
+      .filter((u) => u.includes("page_size=20"));
+    expect(listCalls[0]).toContain("page=1");
+  });
+
+  test("四轮 #6：?page=999 越界响应 → 钳制回最后一页并回写 URL（不依赖 EP 副作用）", async () => {
+    window.history.replaceState({}, "", "/policies?page=999");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("page_size=1")) return json(countBody(25));
+      return json({ items: [ROWS[0]], total: 25, page: 999, page_size: 20, out_of_range: true });
+    }));
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(window.location.search).toBe("?page=2"); // 25 条 → 最后一页 2
+  });
+
+  test("四轮 #6：total=0 且 ?page=999 → 钳制回 1（不再永久卡越界）", async () => {
+    window.history.replaceState({}, "", "/policies?page=999");
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      json({ items: [], total: 0, page: 999, page_size: 20, out_of_range: true })));
+    mount(PolicyLibrary);
+    await flushPromises();
+    await flushPromises();
+    expect(window.location.search).toBe(""); // page 钳制到 1，参数清除
+  });
+
+  test("四轮 #13：挂载非法参数回写干净 URL（category/validity/page 噪音清除）", async () => {
+    window.history.replaceState({}, "", "/policies?category=xyz&validity=abc&page=2abc");
+    installFetch();
+    mount(PolicyLibrary);
+    await flushPromises();
+    expect(window.location.search).toBe("");
   });
 });

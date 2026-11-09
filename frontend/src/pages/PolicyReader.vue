@@ -6,11 +6,14 @@
  * （headline-md 标题 / label-badge 元信息）+ §Elevation & Depth（Level 1：
  * 1px 边框面板）+ §PolicyStatusBadge + _2（open_in_new 原文链接形态）。
  * D8：元信息卡自绘 + ValidityBadge 复用（D5）；图标 Material Symbols（D10）。
- * 路由：hash #/policies/<doc_no>。
+ * 路由：history /policies/<doc_no>（005 路由改造）。
  */
 import { computed, onMounted, ref } from "vue";
+import DisclaimerBar from "../components/DisclaimerBar.vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
 import PolicyMarkdown from "../components/PolicyMarkdown";
+import { fetchTimed } from "../lib/fetch-timeout";
+import { linkNavigate, policiesDocFromPath, LIB_BACK_QUERY_KEY } from "../router";
 
 type Detail = {
   doc_no: string;
@@ -28,16 +31,14 @@ type Detail = {
   parse_warning: boolean;
 };
 
-/** hash 末段 → 文号（URL 解码；畸形 % 序列原样回退） */
-const docNo = computed(() => {
-  const m = /^#\/policies\/(.+)$/.exec(window.location.hash);
-  if (!m) return "";
-  try {
-    return decodeURIComponent(m[1]);
-  } catch {
-    return m[1];
-  }
-});
+/** pathname → 文号（四轮 #22：与 router 共用 policiesDocFromPath，消除双正则拷贝；
+ *  畸形 % 序列原样回退；尾斜杠归一——审查二轮 #5） */
+const docNo = computed(() => policiesDocFromPath(window.location.pathname) ?? "");
+
+/** 四轮 #8：返回库页保留上次筛选——PolicyLibrary 行点击时把库页 query 存入
+ *  sessionStorage；直接进入/无记录 → 裸 /policies（含 href，新标签同语义） */
+const backUrl = computed(() =>
+  "/policies" + (window.sessionStorage.getItem(LIB_BACK_QUERY_KEY) ?? ""));
 
 const detail = ref<Detail | null>(null);
 const notFound = ref(false);
@@ -45,10 +46,8 @@ const error = ref("");
 
 onMounted(async () => {
   try {
-    // 韧性：8s 超时（与列表页同口径）
-    const res = await fetch(`/policies/${encodeURIComponent(docNo.value)}`, {
-      signal: AbortSignal.timeout(8000),
-    });
+    // 韧性：8s 超时（与列表页同口径；四轮 #21 统一 helper）
+    const res = await fetchTimed(`/policies/${encodeURIComponent(docNo.value)}`);
     if (res.status === 404) {
       notFound.value = true;
       return;
@@ -79,19 +78,14 @@ const META_ROWS = computed(() => {
 
 <template>
   <div class="min-h-screen bg-slate-50">
-    <!-- 非官方声明顶栏（FR-008 全站，与列表页同源） -->
-    <div class="bg-slate-100 px-6 py-1.5 text-[12px] text-slate-600">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-        <p class="font-medium">
-          非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。
-        </p>
-      </div>
-    </div>
+    <!-- 非官方声明顶栏（FR-008 全站；四轮 #20 共享 DisclaimerBar） -->
+    <DisclaimerBar />
     <main class="mx-auto max-w-4xl px-6 py-6">
       <a
         data-testid="back-link"
         class="mb-3 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
-        href="#/policies"
+        :href="backUrl"
+        @click="linkNavigate($event, backUrl)"
       >
         <span class="material-symbols-outlined text-[16px]">arrow_back</span>
         返回政策库
@@ -159,7 +153,8 @@ const META_ROWS = computed(() => {
             现行版本：
             <a
               class="font-mono font-semibold underline"
-              :href="'#/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
+              :href="'/policies/' + encodeURIComponent(detail.supersedes.doc_no)"
+              @click="linkNavigate($event, '/policies/' + encodeURIComponent(detail.supersedes.doc_no))"
             >
               {{ detail.supersedes.doc_no }}
             </a>

@@ -8,21 +8,28 @@
  *   degrade 场景不渲染——001 契约 §4 卡片自带条目）
  * - 契约 §1a：?q= 入口参数自动填入并提交
  */
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import ChatStream from "../components/ChatStream.vue";
 import CitationSidebar from "../components/CitationSidebar.vue";
 import type { CitationRef } from "../lib/citation-guard";
+import { isValidQuestion } from "../lib/question";
+import { getSearchParam } from "../lib/url-param";
+import { linkNavigate } from "../router";
 
-/** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search） */
-const initialQuestion = computed(() => {
-  const m = /[?&]q=([^&]+)/.exec(window.location.search);
-  if (!m) return "";
-  try {
-    return decodeURIComponent(m[1]); // 审查 M-9：畸形 % 序列防渲染崩
-  } catch {
-    return "";
-  }
-});
+/** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search）。
+ *  审查 1/11 修复：挂载时读取一次快照并清除 query——history 路由下刷新/
+ *  前进后退会重挂载，若 ?q= 残留会重复发起付费 LLM 请求；纯符号视为无参数
+ *  （与首页拦截同口径，契约防御性处理） */
+const rawQ = getSearchParam("q") ?? "";
+const initialQuestion = isValidQuestion(rawQ.trim()) ? rawQ.trim() : "";
+if (rawQ) {
+  // 清 q 参数防重入（保留其他 query——审查二轮 #4：ChatStream 惰性读取的
+  // 演示注入开关 inject_citation 也在 query 里，整串清空会吞掉它）
+  const params = new URLSearchParams(window.location.search);
+  params.delete("q");
+  const rest = params.toString();
+  window.history.replaceState({}, "", window.location.pathname + (rest ? "?" + rest : ""));
+}
 
 // ---- 003 组装（契约 citation-sidebar-contract §3） ----
 const refs = ref<CitationRef[]>([]);
@@ -53,6 +60,16 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 
 <template>
   <div class="qa-page mx-auto max-w-6xl px-4 py-8">
+    <!-- 四轮 #12：孤岛页最小出口（2026-11-09 用户裁决；形态与 PolicyReader 返回链接同源） -->
+    <a
+      data-testid="qa-home-link"
+      class="mb-4 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
+      href="/"
+      @click="linkNavigate($event, '/')"
+    >
+      <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+      返回首页
+    </a>
     <header class="mb-6">
       <h1 class="text-2xl font-bold text-slate-900">郑州政策问答</h1>
       <p class="mt-1 text-sm text-slate-500">

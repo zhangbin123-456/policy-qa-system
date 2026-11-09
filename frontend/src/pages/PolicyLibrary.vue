@@ -10,7 +10,11 @@
  */
 import { onMounted, ref } from "vue";
 import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
+import DisclaimerBar from "../components/DisclaimerBar.vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
+import { fetchTimed } from "../lib/fetch-timeout";
+import { linkNavigate, LIB_BACK_QUERY_KEY } from "../router";
+import { getSearchParam } from "../lib/url-param";
 
 type ListItem = {
   doc_no: string;
@@ -36,20 +40,40 @@ const VALIDITIES = [
 
 /** 005 契约：/policies?category=公积金 → 预选分类（时效仍默认现行有效） */
 function initialCategory(): (typeof CATEGORIES)[number] {
-  const m = /[?&]category=([^&]+)/.exec(window.location.search);
-  if (!m) return "all";
-  try {
-    const v = decodeURIComponent(m[1]);
-    return CATEGORIES.includes(v as (typeof CATEGORIES)[number]) ? (v as (typeof CATEGORIES)[number]) : "all";
-  } catch {
-    return "all";
-  }
+  const v = getSearchParam("category");
+  if (v === null || v === "") return "all";
+  return CATEGORIES.includes(v as (typeof CATEGORIES)[number]) ? (v as (typeof CATEGORIES)[number]) : "all";
+}
+
+/** 005 T009：/policies?keyword=提取 → 预填搜索框（004 契约 §3 既有参数，URL 读取由 005 补）。
+ *  四轮 #4：先 trim 再截断；Array.from 按码点切分——slice 不会切裂代理对
+ *  （否则 encodeURIComponent 抛 URIError → 加载失败循环） */
+function initialKeyword(): string {
+  const v = getSearchParam("keyword");
+  if (v === null || v === "") return "";
+  return Array.from(v.trim()).slice(0, 100).join(""); // 与接口钳制同口径
+}
+
+/** 005 T009：/policies?validity=all → 预选时效（子类跳转裁决口径；非法值回落 current） */
+function initialValidity(): (typeof VALIDITIES)[number]["value"] {
+  const v = getSearchParam("validity");
+  if (v === null) return "current";
+  return VALIDITIES.some((x) => x.value === v) ? (v as (typeof VALIDITIES)[number]["value"]) : "current";
+}
+
+/** 审查三轮 #2：?page=N 恢复（筛选回写 URL 后 F5 恢复页码）。
+ *  四轮 #5：全数字严格校验——?page=2abc 不得部分解析成 2（地址栏失同步）；
+ *  非法回落 1 并由挂载时 syncUrl 回写干净 URL（四轮 #13） */
+function initialPage(): number {
+  const v = getSearchParam("page");
+  if (v === null || v === "") return 1;
+  return /^\d+$/.test(v) ? parseInt(v, 10) : 1;
 }
 
 const category = ref<(typeof CATEGORIES)[number]>(initialCategory());
-const validity = ref<(typeof VALIDITIES)[number]["value"]>("current");
-const page = ref(1);
-const keyword = ref("");
+const validity = ref<(typeof VALIDITIES)[number]["value"]>(initialValidity());
+const page = ref(initialPage());
+const keyword = ref(initialKeyword());
 const items = ref<ListItem[]>([]);
 const total = ref(0);
 const outOfRange = ref(false);
@@ -72,10 +96,9 @@ function buildListUrl(cat: string, val: string, p: number): string {
 async function fetchList(): Promise<void> {
   const seq = ++fetchSeq;
   try {
-    // 韧性：8s 超时（与 002 检索 8s 同口径）
-    const res = await fetch(
+    // 韧性：8s 超时（与 002 检索 8s 同口径；四轮 #21 统一 helper）
+    const res = await fetchTimed(
       buildListUrl(category.value, validity.value, page.value),
-      { signal: AbortSignal.timeout(8000) },
     );
     const data = (await res.json()) as {
       items: ListItem[]; total: number; out_of_range: boolean;
@@ -89,6 +112,13 @@ async function fetchList(): Promise<void> {
     total.value = data.total;
     outOfRange.value = data.out_of_range;
     error.value = "";
+    // 四轮 #6：显式钳制——越界时收敛到最后一页并回写 URL（不依赖 EP 副作用；
+    // total=0 时 lastPage=1，?page=999 不再永久卡越界；后端越界契约已返回末页数据）
+    const lastPage = Math.max(1, Math.ceil(data.total / 20));
+    if (data.out_of_range || page.value > lastPage) {
+      page.value = lastPage;
+      syncUrl();
+    }
   } catch {
     if (seq !== fetchSeq) return;
     error.value = "加载失败，请稍后重试";
@@ -109,14 +139,33 @@ async function fetchCounts(): Promise<void> {
 }
 
 onMounted(() => {
+  // 四轮 #13：挂载时回写规范化 URL——非法 category/validity/page 参数从地址栏
+  // 清除（地址栏噪音）；合法参数与 syncUrl 输出一致，等价 no-op
+  syncUrl();
   void fetchList();
   void fetchCounts();
 });
+
+/** 审查三轮 #2：筛选/分页变化 replaceState 同步 URL（F5 按 URL 恢复，状态不静默丢失）。
+ *  2026-11-09 用户裁决（四轮 #17/#18）：保持 replaceState——筛选不堆历史、URL 干净；
+ *  浏览器后退仅恢复页面级导航（不逐级撤销筛选），本注释不再承诺可撤销 */
+function syncUrl(): void {
+  const q = new URLSearchParams();
+  if (category.value !== "all") q.set("category", category.value);
+  // keyword 先于 validity：与 HomePage 子类跳转的生产者顺序一致——
+  // 合法 URL 挂载归一化后字节不变（四轮 e2e 回归）
+  if (keyword.value.trim()) q.set("keyword", keyword.value.trim());
+  if (validity.value !== "current") q.set("validity", validity.value);
+  if (page.value > 1) q.set("page", String(page.value));
+  const qs = q.toString();
+  window.history.replaceState({}, "", "/policies" + (qs ? "?" + qs : ""));
+}
 
 function selectCategory(c: (typeof CATEGORIES)[number]): void {
   if (category.value === c) return;
   category.value = c;
   page.value = 1;
+  syncUrl();
   void fetchList();
 }
 
@@ -124,23 +173,33 @@ function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
   if (validity.value === v) return;
   validity.value = v;
   page.value = 1;
+  syncUrl();
   void fetchList();
   void fetchCounts();
 }
 
 function doSearch(): void {
   page.value = 1;
+  syncUrl();
   void fetchList();
 }
 
 function changePage(): void {
+  syncUrl();
   void fetchList();
+}
+
+/** 四轮 #8：行点击前记录当前库页 query（阅读页「返回政策库」恢复筛选用） */
+function saveLibQuery(e: MouseEvent, url: string): void {
+  window.sessionStorage.setItem(LIB_BACK_QUERY_KEY, window.location.search);
+  linkNavigate(e, url);
 }
 </script>
 
 <style>
 /* L3 a11y（axe color-contrast）：EP 表头默认灰 #909399 对白底仅 3.07:1，
-   覆盖为 slate-600 #475569（7.6:1 ≥ 4.5），与设计系统中性色一致 */
+   覆盖为 slate-600 #475569（7.6:1 ≥ 4.5）——DESIGN.md Neutral & Mode Tokens
+   「Muted Table-Header」（2026-11-09 入约，token lint 门契约内） */
 .el-table th.el-table__cell {
   color: #475569;
 }
@@ -148,15 +207,17 @@ function changePage(): void {
 
 <template>
   <div class="min-h-screen bg-slate-50">
-    <!-- 非官方声明顶栏（FR-008；文案与 _2 参考同源） -->
-    <div class="bg-slate-100 px-6 py-1.5 text-[12px] text-slate-600">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-        <p class="font-medium">
-          非官方声明：本平台系学术与求职研发项目，数据供参考检索，具体经办以郑州市行政机构正式发布为准。
-        </p>
-        <span class="font-mono text-[11px]">已收录：{{ total }} 份现行政策条目</span>
-      </div>
-    </div>
+    <!-- 非官方声明顶栏（FR-008；四轮 #20 共享 DisclaimerBar） -->
+    <DisclaimerBar>
+      <template #right>
+        <!-- 审查 7：标签随时效口径动态（all/repealed 下「现行」失真） -->
+        <span class="font-mono text-[11px]">
+          已收录：{{ total }} 份{{
+            validity === "current" ? "现行政策条目" : validity === "repealed" ? "废止政策条目" : "政策条目（含未确认）"
+          }}
+        </span>
+      </template>
+    </DisclaimerBar>
 
     <main class="mx-auto max-w-7xl px-6 py-6">
       <h1 class="mb-4 text-[20px] font-semibold leading-7 text-slate-900">
@@ -255,7 +316,8 @@ function changePage(): void {
               <a
                 data-testid="row-title-link"
                 class="font-medium text-slate-900 hover:text-[#1D4ED8]"
-                :href="'#/policies/' + encodeURIComponent(row.doc_no)"
+                :href="'/policies/' + encodeURIComponent(row.doc_no)"
+                @click="saveLibQuery($event, '/policies/' + encodeURIComponent(row.doc_no))"
               >
                 {{ row.title }}
               </a>

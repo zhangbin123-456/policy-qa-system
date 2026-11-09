@@ -230,14 +230,70 @@ cmd_selftest_004() {
   _ok "selftest-004: up + smoke + contract-diff-004 + seam-503 + down all green"
 }
 
+# ---- selftest-005（005 meta 切片：起真栈 → 代理冒烟 → 契约对账 → 503 接缝 → 拆栈） ----
+
+smoke_005() {
+  # 真实消费者路径冒烟：vite 代理 → backend → PG（meta 端点经代理）
+  local code body
+  code="$(curl -s -m 15 -o /tmp/smoke-005.json -w '%{http_code}' "http://localhost:$FRONTEND_PORT/policies/meta")"
+  body="$(head -c 120 /tmp/smoke-005.json 2>/dev/null || true)"
+  if [ "$code" = "200" ] && echo "$body" | grep -q '"current_total"'; then
+    _ok "smoke-005: /policies/meta via proxy ($code)"
+    return 0
+  fi
+  _fail "smoke-005: code=$code body=${body}"
+  return 1
+}
+
+seam_503_meta() {
+  # ③ 接缝粘合：真实 503（backend 连不上 DB）经代理透出错误体——
+  # HomePage「暂无数据」渲染源上游（meta 端点与列表端点同错误形状）
+  echo "=== seam-503-meta ==="
+  kill_port "$BACKEND_PORT" "backend(real)"
+  (cd backend && POSTGRES_HOST_PORT=1 bun --env-file=../.env src/index.ts \
+    > "$LOG_DIR/backend-broken.log" 2>&1 &)
+  wait_http "http://127.0.0.1:$BACKEND_PORT/policies" "backend(broken)" 15 || {
+    _fail "seam-503-meta: broken backend not up"; return 1
+  }
+  local code body
+  code="$(curl -s -m 20 -o /tmp/seam-503-meta.json -w '%{http_code}' "http://localhost:$FRONTEND_PORT/policies/meta")"
+  body="$(cat /tmp/seam-503-meta.json 2>/dev/null || true)"
+  if [ "$code" = "503" ] && echo "$body" | grep -q "服务暂时不可用"; then
+    _ok "seam-503-meta: proxy 透出 503 + 错误体"
+  else
+    _fail "seam-503-meta: code=$code body=${body:0:80}"
+    kill_port "$BACKEND_PORT" "backend(broken)"
+    return 1
+  fi
+  kill_port "$BACKEND_PORT" "backend(broken)"
+  (cd backend && bun --env-file=../.env --env-file=../.env.local src/index.ts \
+    > "$LOG_DIR/backend.log" 2>&1 &)
+  wait_http "http://127.0.0.1:$BACKEND_PORT/policy-validity/cards" "backend(real restore)" 30 || {
+    _fail "seam-503-meta: real backend restore failed"; return 1
+  }
+  _ok "seam-503-meta: real backend restored"
+}
+
+cmd_selftest_005() {
+  echo "=== dev-stack selftest-005 ==="
+  cmd_up || { _fail "selftest-005: up failed"; cmd_down; exit 1; }
+  smoke_005 || { _fail "selftest-005: smoke failed"; cmd_down; exit 1; }
+  "$PY" scripts/contract-diff-005.py || { _fail "selftest-005: contract-diff-005 failed"; cmd_down; exit 1; }
+  _ok "selftest-005: contract-diff-005 green"
+  seam_503_meta || { _fail "selftest-005: seam-503-meta failed"; cmd_down; exit 1; }
+  cmd_down
+  _ok "selftest-005: up + smoke + contract-diff-005 + seam-503-meta + down all green"
+}
+
 case "${1:-}" in
   up)       cmd_up ;;
   down)     cmd_down "${2:-}" ;;
   status)   cmd_status ;;
   selftest) cmd_selftest ;;
   selftest-004) cmd_selftest_004 ;;
+  selftest-005) cmd_selftest_005 ;;
   *)
-    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest|selftest-004}"
+    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest|selftest-004|selftest-005}"
     exit 1
     ;;
 esac

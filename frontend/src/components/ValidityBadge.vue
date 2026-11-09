@@ -25,7 +25,7 @@ const STYLES: Record<string, { badge: string; dot: string }> = {
   },
   未确认: {
     badge: "bg-slate-50 text-slate-600 border-slate-200",
-    dot: "#64748B", // 中性变体
+    dot: "#64748B", // 中性变体（DESIGN.md Neutral & Mode Tokens「Neutral Badge Variant」，2026-11-09 入约）
   },
 };
 

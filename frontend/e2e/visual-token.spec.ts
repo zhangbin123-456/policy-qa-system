@@ -12,7 +12,7 @@ import { test, expect } from "@playwright/test";
 
 test.describe("L2 token 断言 · 政策库页", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/#/policies");
+    await page.goto("/policies");
     await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
   });
 
@@ -55,7 +55,7 @@ test.describe("L2 token 断言 · 政策库页", () => {
 test.describe("L2 token 断言 · 阅读页", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(
-      "/#/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
+      "/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
     await page.waitForSelector('[data-testid="reader-docno"]', { timeout: 15000 });
   });
 

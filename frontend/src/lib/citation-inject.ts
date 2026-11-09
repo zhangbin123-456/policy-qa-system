@@ -7,14 +7,16 @@
  * import.meta.env.DEV 为 false（生产构建）时开关恒不可用——注入代码不进生产包。
  */
 import { findCitationMarks } from "./citation-guard";
+import { paramFromSearch } from "./url-param";
 
 export type InjectionMode = "out_of_bounds" | "no_marks";
 
 const PARAM = "inject_citation";
 
-/** 从 URL search 解析注入模式；未知值/缺省返回 null */
+/** 从 URL search 解析注入模式；未知值/缺省返回 null
+ *  （四轮 #19：委托 paramFromSearch——全库唯一参数读取实现，消除双解析器） */
 export function injectionMode(search: string): InjectionMode | null {
-  const v = new URLSearchParams(search).get(PARAM);
+  const v = paramFromSearch(search, PARAM);
   return v === "out_of_bounds" || v === "no_marks" ? v : null;
 }
 
