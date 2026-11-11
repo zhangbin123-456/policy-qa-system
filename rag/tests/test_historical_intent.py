@@ -44,16 +44,20 @@ def main():
             "旧政策怎么说的",
             "原来怎么规定的",
             "废止前的标准是多少",
-            "历史上的规定"]
+            "历史上的规定",
+            "郑州市2002年加强住房公积金管理的通知现在还执行吗",
+            "2025年度缴存基数文件还执行吗",
+            "大专学历能在郑州直接落户吗"]
     for q in hits:
         assert detect_historical_intent(q), f"应识别为历史询问: {q}"
     misses = ["租房提取公积金需要什么材料",
               "门诊报销比例是多少",
               "人才落户需要什么条件",
-              "2025 年新政策是什么"]  # 年份+新政策 → 现行语境
+              "2025 年新政策是什么",
+              "我2019年开始缴存公积金"]  # 个人历史年份不误报
     for q in misses:
         assert not detect_historical_intent(q), f"不应识别为历史询问: {q}"
-    print("[OK] 触发词识别 7 命中 / 4 排除")
+    print("[OK] 触发词识别 10 命中 / 5 排除")
 
     # ---- AC-F3-03 端到端：历史询问放行已废止且带 status ----
     admin = admin_conn("postgres")
@@ -79,6 +83,19 @@ def main():
     got = [x for x in r_hist if x["doc_no"] == "B-001"]
     assert got and got[0]["status"] == "已废止", "历史放行须带 status=已废止（角标数据）"
     print("[OK] AC-F3-03：默认零废止；历史询问放行且带已废止状态")
+
+    # 评测修复（2026-11-10）：历史询问应召回未确认文件（题 21/29 的 18 号漏召根因）
+    conn.execute(
+        "INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,"
+        " source_url, embedding)"
+        " VALUES ('2026 基数通知', 'C-001', '测试机关', '2026-01-01', '未确认',"
+        " 'https://e.com', %s::vector)",
+        (vec(2),))
+    q2 = [float(x) for x in vec(2).strip("[]").split(",")]
+    r_hist2 = filtered_search(conn, q2, top_k=10, include_historical=True)
+    assert any(x["doc_no"] == "C-001" for x in r_hist2), \
+        "历史询问应召回未确认文件"
+    print("[OK] 历史询问召回未确认文件")
 
     conn.close()
     admin = admin_conn("postgres")

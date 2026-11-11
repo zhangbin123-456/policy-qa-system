@@ -84,6 +84,28 @@ def main():
     assert all("F-001" != r["doc_no"] for r in r3)
     print("[OK] NULL 向量行被排除")
 
+    # 已修订降权（评测标定 2026-11-10）：R 已修订相似度更高，仍应排在现行 C 之后
+    conn.execute(
+        "INSERT INTO policies (title, doc_no, issuing_org, publish_date, status,"
+        " source_url, embedding)"
+        " VALUES ('修订样本', 'R-001', '测试机关', '2025-01-01', '已修订',"
+        " 'https://e.com', %s::vector)",
+        (vec(2, 0.99),))
+    r4 = filtered_search(
+        conn, [float(x) for x in vec(2, 0.9).strip("[]").split(",")],
+        include_historical=True, top_k=5)
+    d4 = [r["doc_no"] for r in r4]
+    assert "R-001" in d4, "include_historical 应召回已修订文件"
+    assert d4.index("C-001") < d4.index("R-001"), "已修订文件应降权排在现行有效之后"
+    print("[OK] 已修订文件降权（现行 C 先于已修订 R）")
+
+    # 文号直提置顶（评测修复 2026-11-11）：问题含具体文号时该文件强制置顶
+    r5 = filtered_search(
+        conn, [float(x) for x in vec(2, 0.9).strip("[]").split(",")],
+        top_k=5, hint_doc_nos=["A-001"])
+    assert r5[0]["doc_no"] == "A-001", "hint 文号应置顶（即使相似度低）"
+    print("[OK] 文号直提置顶（A 置顶于相似度更高的 C）")
+
     conn.close()
     admin = admin_conn("postgres")
     admin.execute(f'DROP DATABASE IF EXISTS "{TEST_DB}"')

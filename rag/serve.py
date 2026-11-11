@@ -9,6 +9,7 @@ FastAPI 路由为薄封装；生产组装（embed_http / rerank_http）在服务
 import functools
 import json
 import os
+import re
 import urllib.request
 from typing import Callable
 
@@ -74,9 +75,16 @@ def retrieve_hits(
     if detect_historical_intent(question):
         include_historical = True
     vec = embed_fn(question)
+    hints = []
+    for m in re.finditer(r"(\d{4})\s*年\s*(\d+)\s*号", question):
+        rows = conn.execute(
+            "SELECT doc_no FROM policies WHERE doc_no LIKE %s LIMIT 5",
+            ("%〔" + m.group(1) + "〕" + m.group(2) + "号",)).fetchall()
+        hints.extend(r[0] for r in rows)
     hits = filtered_search(conn, vec, top_k=CANDIDATE_K,
                            include_historical=include_historical,
-                           include_unconfirmed=include_unconfirmed)
+                           include_unconfirmed=include_unconfirmed,
+                           hint_doc_nos=hints or None)
     if domain:
         ids = [h["id"] for h in hits]
         if ids:
@@ -100,15 +108,17 @@ def retrieve_hits(
         ).fetchone()
         content_md, source_url, pub, repeal, note, s_doc, s_title = (
             row if row else (None, None, None, None, None, None, None))
-        excerpts = extract_excerpts(content_md, question, top_n=1) if content_md else []
+        excerpts = extract_excerpts(content_md, question, top_n=5) if content_md else []
         ex = excerpts[0] if excerpts else {"clause": None, "text": None}
+        clause = next((e["clause"] for e in excerpts if e["clause"]), ex["clause"])
+        text = " ".join((e["text"] or "")[:200] for e in excerpts) if excerpts else None
         out.append({
             "doc_no": h["doc_no"],
             "title": h["title"],
             "status": h["status"],
             "score": h["score"],
-            "clause": ex["clause"],
-            "excerpt": ex["text"],
+            "clause": clause,
+            "excerpt": text,
             "source_url": source_url or "",
             "needs_disclaimer": bool(h.get("needs_disclaimer")),
             # PolicyValidityCard 字段（001 契约 §1，degrade 卡片组装用）

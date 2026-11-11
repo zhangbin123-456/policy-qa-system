@@ -12,7 +12,8 @@ VECTOR_DIM = 1024
 
 _SELECT = """
     SELECT p.id, p.doc_no, p.title, p.status, p.publish_date,
-           1 - (p.embedding <=> %s::vector) AS score,
+           (1 - (p.embedding <=> %s::vector)) *
+           CASE WHEN p.status = '已修订' THEN 0.85 ELSE 1.0 END AS score,
            s.doc_no AS s_doc_no, s.title AS s_title
     FROM policies p
     LEFT JOIN policies s ON s.id = p.supersedes_id
@@ -43,7 +44,8 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
                     include_historical: bool = False,
                     supersede_maps: list[dict] | None = None,
                     include_unconfirmed: bool = False,
-                    whitelist_doc_nos: set[str] | list[str] | None = None) -> list[dict]:
+                    whitelist_doc_nos: set[str] | list[str] | None = None,
+                    hint_doc_nos: list[str] | None = None) -> list[dict]:
     """按余弦相似度检索。
 
     supersede_maps: [{doc_no, supersedes_doc_no, note}]（已废止→现行 人工映射，
@@ -51,12 +53,13 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
     include_unconfirmed=True 时召回未确认文件并附 needs_disclaimer（FR-005，契约 §3）。
     whitelist_doc_nos: 现行有效对照表文号集；提供时对"发布 >5 年且不在清单"的
     现行有效条目降权并附 needs_disclaimer（FR-006）。
+    hint_doc_nos: 问题中直提的文号；提供时这些文号强制置顶（2026-11-11 评测修复）。
     返回 [{id, doc_no, title, status, score, replacement, official_guidance,
           needs_disclaimer}]
     """
     vec = validate_vector(query_vector)
     if include_historical:
-        where = ("WHERE p.status IN ('现行有效', '已废止', '已修订')"
+        where = ("WHERE p.status IN ('现行有效', '已废止', '已修订', '未确认')"
                  " AND p.embedding IS NOT NULL")
     elif include_unconfirmed:
         where = ("WHERE p.status IN ('现行有效', '未确认')"
@@ -64,18 +67,26 @@ def filtered_search(conn, query_vector: list[float], top_k: int = DEFAULT_TOP_K,
     else:
         where = "WHERE p.status = '现行有效' AND p.embedding IS NOT NULL"
 
+    hint_prefix = "(p.doc_no = ANY(%s)) DESC, " if hint_doc_nos else ""
     if whitelist_doc_nos is not None:
         order = (
-            " ORDER BY (1 - (p.embedding <=> %s::vector)) *"
+            " ORDER BY " + hint_prefix +
+            "(1 - (p.embedding <=> %s::vector)) *"
             " CASE WHEN (p.publish_date < " + _STALE +
-            " AND NOT (p.doc_no = ANY(%s))) THEN 0.5 ELSE 1.0 END DESC LIMIT %s")
+            " AND NOT (p.doc_no = ANY(%s))) THEN 0.5 ELSE 1.0 END *"
+            " CASE WHEN p.status = '已修订' THEN 0.85 ELSE 1.0 END DESC LIMIT %s")
+        params = [vec] + ([list(hint_doc_nos)] if hint_doc_nos else []) + \
+            [vec, list(whitelist_doc_nos), top_k]
         rows = conn.execute(
-            _SELECT + where + order,
-            (vec, vec, list(whitelist_doc_nos), top_k)).fetchall()
+            _SELECT + where + order, tuple(params)).fetchall()
     else:
+        order = (
+            " ORDER BY " + hint_prefix +
+            "(1 - (p.embedding <=> %s::vector)) *"
+            " CASE WHEN p.status = '已修订' THEN 0.85 ELSE 1.0 END DESC LIMIT %s")
+        params = [vec] + ([list(hint_doc_nos)] if hint_doc_nos else []) + [vec, top_k]
         rows = conn.execute(
-            _SELECT + where + " ORDER BY p.embedding <=> %s::vector LIMIT %s",
-            (vec, vec, top_k)).fetchall()
+            _SELECT + where + order, tuple(params)).fetchall()
 
     # 已废止→现行 替代映射（供无 DB 修订链的废止文件用）
     map_by_doc = {m["doc_no"]: m for m in (supersede_maps or [])}

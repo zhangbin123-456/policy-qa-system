@@ -85,6 +85,17 @@ describe("app 装配层（审查修复回归）", () => {
     expect(QA_SYSTEM_PROMPT).toContain("优先引用郑州版并注明层级差异");
   });
 
+  test("评测修复：system 前缀含废止/修订声明指令（陷阱题拦截，评测标定 2026-11-10）", () => {
+    expect(QA_SYSTEM_PROMPT).toContain("已废止");
+    expect(QA_SYSTEM_PROMPT).toContain("不得将其作为现行政策依据");
+    expect(QA_SYSTEM_PROMPT).toContain("禁止在答案中给出任何");
+  });
+
+  test("评测修复：system 前缀含数字-引用一致性指令（评测标定 2026-11-11）", () => {
+    expect(QA_SYSTEM_PROMPT).toContain("每个数字必须来自");
+    expect(QA_SYSTEM_PROMPT).toContain("改引");
+  });
+
   test("M-6：parseThreshold 非数字回退标定值 0.43（NaN 会使阈值兜底恒失效）", () => {
     expect(parseThreshold("0.3")).toBe(0.3);
     expect(parseThreshold("abc")).toBe(0.43);

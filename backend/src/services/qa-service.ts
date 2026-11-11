@@ -137,7 +137,12 @@ export const QA_SYSTEM_PROMPT =
   "2. 每条关键断言带引用标记 [n]（n 为参考文件编号）；" +
   "3. 金额/比例/额度数据必须来自原文并带引用，不得推算；" +
   "4. 信息不足时明示不确定并引导官方渠道；" +
-  "5. 同一问题同时存在国家版与郑州版政策时，优先引用郑州版并注明层级差异。";
+  "5. 同一问题同时存在国家版与郑州版政策时，优先引用郑州版并注明层级差异；" +
+  "6. 参考文件标注\"已废止/已被替代\"时，必须先声明其失效状态，" +
+  "不得将其作为现行政策依据；引用原文未给出具体数值时，" +
+  "禁止在答案中给出任何金额/比例/时限数字；" +
+  "7. 每个数字必须来自你实际标注 [n] 引用的文件原文，" +
+  "若数字出自其他文件则必须改引该文件的编号。";
 
 const DEFAULT_THRESHOLD = 0.43; // 2026-11-08 用户裁决：S3/S4 真实数据标定值（原 0.5）
 const MAX_QUESTION_CHARS = 200;
@@ -152,19 +157,32 @@ function buildUserContent(
   const refs = hits
     .map((h, i) => {
       const parts = [`[${i + 1}] ${h.doc_no}《${h.title}》`];
-      if (h.clause) parts.push(`${h.clause}`);
-      if (h.excerpt) parts.push(`原文：${h.excerpt}`);
-      if (h.status !== "现行有效") parts.push(`时效状态：${h.status}`);
+      const expired = h.status === "已废止" || h.status === "已修订";
+      if (expired) {
+        const label = h.status === "已修订" ? "已被替代" : "已废止";
+        parts.push(`时效状态：${label}（仅可用于告知失效/被替代，不得作为现行政策依据）`);
+        if (h.supersedes) parts.push(`现行版本：${h.supersedes.doc_no}《${h.supersedes.title}》`);
+      } else {
+        if (h.clause) parts.push(`${h.clause}`);
+        if (h.excerpt) parts.push(`原文：${h.excerpt}`);
+        if (h.status !== "现行有效") parts.push(`时效状态：${h.status}`);
+      }
       return parts.join(" ");
     })
     .join("\n");
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return [
+    `【今天日期】${today}（判断年度政策是否已生效时以该日期为准）`,
     ...(historyText ? [`【对话历史】\n${historyText}`] : []),
     `【问题】${question}`,
     "【参考政策文件】",
     refs,
     "【要求】结论先行、分点陈述；每条关键断言必须带引用标记 [n]（n 为文件编号）；" +
-      "金额/比例/额度数据必须来自原文并带引用，不得推算。",
+      "金额/比例/额度数据必须来自原文并带引用，不得推算；" +
+      "每个数字必须来自你实际标注 [n] 引用的文件原文，若数字出自其他文件则改引该文件；" +
+      "引用文件标注\"已废止\"或\"已被替代\"的，必须先声明该文件已失效或已被替代，" +
+      "不得作为现行政策依据；引用原文未给出具体数值时，禁止给出金额/比例/时限数字。",
   ].join("\n");
 }
 

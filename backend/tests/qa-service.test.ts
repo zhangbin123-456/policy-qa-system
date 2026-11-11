@@ -234,6 +234,101 @@ describe("qa-service 单轮主链路", () => {
     expect(captured).toContain("金额/比例/额度数据必须来自原文并带引用");
     expect(captured).toContain("不得推算");
   });
+
+  test("评测修复：生成上下文要求非现行有效文件先声明失效（陷阱题拦截，2026-11-10）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "该文件已废止 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "2002年通知还执行吗");
+    expect(captured).toContain("已废止");
+    expect(captured).toContain("先声明");
+    expect(captured).toContain("禁止给出");
+  });
+
+  test("评测修复：生成上下文对废止文件追加显式失效指令（2026-11-10）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      retrieve: async () => [
+        hit({
+          status: "已废止",
+          doc_no: "郑政〔2002〕15号",
+          supersedes: { doc_no: "郑政〔2025〕14号", title: "提取管理办法" },
+        }),
+      ],
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "该文件已废止 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "2002年通知还执行吗");
+    expect(captured).toContain("仅可用于告知");
+    expect(captured).toContain("不得作为现行政策依据");
+  });
+
+  test("评测修复：已废止文件不输出正文摘录，仅状态+替代文件（2026-11-11）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      retrieve: async () => [
+        hit({
+          status: "已废止",
+          doc_no: "郑政〔2002〕15号",
+          excerpt: "旧条款：缴存比例为百分之十。",
+          clause: "第三条",
+          supersedes: { doc_no: "郑政〔2025〕14号", title: "提取管理办法" },
+        }),
+      ],
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "该文件已废止 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "2002年通知还执行吗");
+    expect(captured).not.toContain("旧条款");
+    expect(captured).toContain("现行版本：郑政〔2025〕14号");
+    expect(captured).toContain("不得作为现行政策依据");
+  });
+
+  test("评测修复：已修订文件显示已被替代并附现行版本（2026-11-11）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      retrieve: async () => [
+        hit({
+          status: "已修订",
+          doc_no: "郑公积金〔2025〕11号",
+          supersedes: { doc_no: "郑公积金〔2026〕18号", title: "调整2026年度缴存基数" },
+        }),
+      ],
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "已被替代 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "2025年基数还执行吗");
+    expect(captured).toContain("已被替代");
+    expect(captured).toContain("现行版本：郑公积金〔2026〕18号");
+  });
+
+  test("评测修复：生成上下文注入今天日期（年度政策时效判定，2026-11-11）", async () => {
+    let captured = "";
+    const deps = makeDeps({
+      generate: async function* (userContent: string) {
+        captured = userContent;
+        yield "已生效 [1]。";
+      },
+    });
+    const svc = new QaService(deps);
+    await collect(svc, "2025年基数还执行吗");
+    expect(captured).toContain("今天日期");
+    expect(captured).toMatch(/20\d{2}-\d{2}-\d{2}/);
+  });
 });
 
 // ---- T009 追问链（FR-004，AC-F1-04） ----
