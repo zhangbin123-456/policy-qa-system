@@ -1,4 +1,12 @@
 @import "tailwindcss";
 @source "../src";
 
+/* DESIGN.md §Typography：品牌字体映射（2026-11-12 审计 #4 落地，用户裁决方案 A）。
+   Public Sans 无中文字形，中文按 DESIGN.md 栈回退 PingFang SC / Microsoft YaHei。 */
+@theme {
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system,
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 /* 001 角标语义类（DESIGN.md §PolicyStatusBadge 逐字移植）由 src 扫描自动生成 */

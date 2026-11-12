@@ -20,6 +20,7 @@ function hit(): RetrieverResult {
     repeal_date: null,
     validity_note: null,
     supersedes: null,
+    issuing_org: "郑州市人民政府办公厅",
   };
 }
 

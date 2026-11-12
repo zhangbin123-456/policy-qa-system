@@ -30,6 +30,8 @@ export interface RetrieverResult {
   repeal_date: string | null;
   validity_note: string | null;
   supersedes: { doc_no: string; title: string } | null;
+  /** 002 契约 v1.5（2026-11-12）：CitationEntry 元信息行（发文机关，rag 检索返回） */
+  issuing_org: string | null;
 }
 
 export interface CitationRef {
@@ -41,6 +43,9 @@ export interface CitationRef {
   excerpt: string | null;
   validity_status: string;
   source_url: string;
+  /** 002 契约 v1.5（2026-11-12）：CitationEntry 元信息行（发文机关 + 施行日期） */
+  issuing_org: string | null;
+  publish_date: string | null;
 }
 
 export type QaEvent =
@@ -292,6 +297,8 @@ export class QaService {
           excerpt: h.excerpt,
           validity_status: h.status,
           source_url: h.source_url,
+          issuing_org: h.issuing_org,
+          publish_date: h.publish_date,
         })),
       };
       const guard = checkCitations(answers.join("\n"));

@@ -2,7 +2,7 @@
 /**
  * QaPage：问答页（FR-002/007/009 呈现）。
  *
- * 布局参考 stitch-export/_3（主区对话流 + 右侧 rail）。
+ * 布局参考 stitch-export/ai/code.html（主区对话流 + 右侧 rail）。
  * - 对话流：ChatStream（三层容器 + 打字机 + 状态块渲染）
  * - 引用侧栏：CitationSidebar（003 T006 接入；citations 事件驱动自动渲染，
  *   degrade 场景不渲染——001 契约 §4 卡片自带条目）
@@ -60,17 +60,18 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 
 <template>
   <div class="qa-page mx-auto max-w-6xl px-4 py-8">
-    <!-- 四轮 #12：孤岛页最小出口（2026-11-09 用户裁决；形态与 PolicyReader 返回链接同源） -->
-    <a
-      data-testid="qa-home-link"
-      class="mb-4 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
-      href="/"
-      @click="linkNavigate($event, '/')"
-    >
-      <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-      返回首页
-    </a>
     <header class="mb-6">
+      <!-- 四轮 #12：孤岛页最小出口（2026-11-09 用户裁决；形态与 PolicyReader 返回链接同源）
+           审计 #3 附带：移入 header landmark（axe region 修复，2026-11-12） -->
+      <a
+        data-testid="qa-home-link"
+        class="mb-2 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
+        href="/"
+        @click="linkNavigate($event, '/')"
+      >
+        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+        返回首页
+      </a>
       <h1 class="text-2xl font-bold text-slate-900">郑州政策问答</h1>
       <p class="mt-1 text-sm text-slate-500">
         公积金 / 医保 / 落户政策，答案带官方原文溯源与时效状态

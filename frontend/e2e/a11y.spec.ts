@@ -15,6 +15,9 @@ const PAGES = [
     name: "政策阅读页",
     path: "/policies/" + encodeURIComponent("郑政办〔2023〕26号"),
   },
+  // 审计 #3 回归（2026-11-12）：/qa 空态占位 text-slate-400 对比度 2.9:1
+  // 曾触 axe color-contrast serious；已改 text-slate-500（#64748b, 4.76:1）。
+  { name: "问答页", path: "/qa" },
 ];
 
 for (const p of PAGES) {

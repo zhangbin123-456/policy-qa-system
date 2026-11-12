@@ -15,6 +15,8 @@ function ref(over: Partial<CitationRef> = {}): CitationRef {
     excerpt: "职工连续足额缴存满3个月……",
     validity_status: "现行有效",
     source_url: "https://example.com/doc",
+    issuing_org: null,
+    publish_date: null,
     ...over,
   };
 }

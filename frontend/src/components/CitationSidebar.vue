@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
   <div
     v-if="open"
     data-testid="citation-drawer-mask"
-    class="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
+    class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[8px] md:hidden"
     @click="open = false"
   />
 
@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
     <div
       v-if="groups.length === 0 && !guard.warning"
       data-testid="citation-empty"
-      class="rounded-xl bg-white p-4 text-sm text-slate-400 shadow-sm md:bg-transparent md:p-0 md:shadow-none"
+      class="rounded-xl bg-white p-4 text-sm text-slate-500 shadow-sm md:bg-transparent md:p-0 md:shadow-none"
     >
       引用来源将在回答完成后显示
     </div>

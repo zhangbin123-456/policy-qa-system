@@ -30,10 +30,12 @@ const TEXT =
       <slot name="right" />
     </div>
   </div>
-  <div v-else class="bg-slate-100 px-6 py-1.5 text-[12px] text-slate-600">
+  <!-- page 变体用 header landmark（审计 #3 附带：axe region 违规修复，2026-11-12；
+       视觉零变化，仅语义标签） -->
+  <header v-else class="bg-slate-100 px-6 py-1.5 text-[12px] text-slate-600">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
       <p class="font-medium">{{ TEXT }}</p>
       <slot name="right" />
     </div>
-  </div>
+  </header>
 </template>

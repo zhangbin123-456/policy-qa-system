@@ -105,7 +105,7 @@ function goSubcategory(word: string): void {
           <div class="flex flex-col">
             <span class="flex items-center gap-2">
               <span class="text-base font-semibold tracking-tight text-[#1E40AF]">郑州政策问答</span>
-              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 求职项目</span>
+              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 毕业与求职项目</span>
             </span>
             <span class="hidden text-xs text-slate-500 sm:inline">公积金 · 医保 · 落户政策，官方原文溯源与时效核验</span>
           </div>
@@ -130,7 +130,7 @@ function goSubcategory(word: string): void {
     <main class="mx-auto max-w-6xl px-6 pb-16 pt-44">
       <!-- hero：标题 + 大搜索框 -->
       <section class="flex flex-col items-center text-center">
-        <h1 class="text-[28px] font-bold tracking-tight text-slate-900">
+        <h1 class="text-[36px] font-bold tracking-tight text-slate-900">
           郑州本地政策智能问答
         </h1>
         <p class="mt-2 max-w-2xl text-base text-slate-600">

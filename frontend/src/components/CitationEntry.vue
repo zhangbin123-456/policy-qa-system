@@ -63,6 +63,17 @@ const displayText = computed(() => {
       《{{ entry.title }}》
     </h3>
 
+    <!-- 元信息行（002 契约 v1.5：发文机关 · 施行日期，D7 等宽，审计 #5 列报裁决） -->
+    <div
+      v-if="entry.issuing_org || entry.publish_date"
+      data-testid="citation-meta"
+      class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500"
+    >
+      <span v-if="entry.issuing_org" class="font-mono">{{ entry.issuing_org }}</span>
+      <span v-if="entry.issuing_org && entry.publish_date" aria-hidden="true">·</span>
+      <span v-if="entry.publish_date" class="font-mono">{{ entry.publish_date }} 施行</span>
+    </div>
+
     <!-- 条款定位条（D7：条款号等宽） -->
     <div
       v-if="entry.clause"

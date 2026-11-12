@@ -342,7 +342,7 @@ async function send(): Promise<void> {
       <template v-for="(msg, i) in messages" :key="i">
         <div
           v-if="msg.role === 'user'"
-          class="self-end max-w-[85%] rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-800 shadow-sm"
+          class="self-end max-w-[85%] rounded-xl bg-[#1E40AF] px-4 py-2 text-sm text-white shadow-sm"
         >
           {{ msg.text }}
         </div>
@@ -370,7 +370,7 @@ async function send(): Promise<void> {
         data-testid="qa-conclusion"
         class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
       >
-        <span class="font-normal text-slate-400">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
+        <span class="font-normal text-slate-500">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
     </div>
 
@@ -416,7 +416,7 @@ async function send(): Promise<void> {
       <input
         v-model="input"
         data-testid="qa-input"
-        class="flex-1 bg-transparent px-2 py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+        class="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
         type="text"
         :maxlength="MAX_CHARS"
         placeholder="例：租房提取公积金需要什么材料"

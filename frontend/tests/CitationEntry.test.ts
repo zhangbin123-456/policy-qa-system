@@ -15,6 +15,8 @@ function entry(over: Partial<CitationRef> = {}): CitationRef {
     excerpt: "职工连续足额缴存满3个月，本人及配偶在郑州市行政区域内无自有产权住房且租赁住房的，可申请提取。",
     validity_status: "现行有效",
     source_url: "https://example.com/doc",
+    issuing_org: null,
+    publish_date: null,
     ...over,
   };
 }
@@ -32,6 +34,28 @@ describe("CitationEntry 单条目卡片", () => {
     expect(link.exists()).toBe(true);
     expect(link.attributes("href")).toBe("https://example.com/doc");
     expect(link.text()).toContain("打开官方原文");
+  });
+
+  test("002 契约 v1.5：元信息行渲染发文机关 · 施行日期（D7 等宽）", () => {
+    const wrapper = mount(CitationEntry, {
+      props: {
+        entry: entry({
+          issuing_org: "郑州市人民政府办公厅",
+          publish_date: "2023-09-01",
+        }),
+      },
+    });
+    const meta = wrapper.find('[data-testid="citation-meta"]');
+    expect(meta.exists()).toBe(true);
+    expect(meta.text()).toContain("郑州市人民政府办公厅");
+    expect(meta.text()).toContain("2023-09-01 施行");
+  });
+
+  test("002 契约 v1.5：机关/日期均空 → 元信息行不渲染", () => {
+    const wrapper = mount(CitationEntry, {
+      props: { entry: entry({ issuing_org: null, publish_date: null }) },
+    });
+    expect(wrapper.find('[data-testid="citation-meta"]').exists()).toBe(false);
   });
 
   test("FR-006：四状态角标文案各渲染一次（001 契约 §5）", () => {

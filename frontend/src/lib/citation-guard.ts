@@ -21,6 +21,9 @@ export interface CitationRef {
   excerpt: string | null;
   validity_status: string;
   source_url: string;
+  /** 002 契约 v1.5（2026-11-12）：CitationEntry 元信息行（发文机关 + 施行日期） */
+  issuing_org: string | null;
+  publish_date: string | null;
 }
 
 export interface GuardResult {
