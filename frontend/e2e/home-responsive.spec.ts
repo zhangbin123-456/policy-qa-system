@@ -39,8 +39,9 @@ test("§6 窄屏：搜索框容器全宽（占视口宽度除 padding）", async
 
 test("§6 窄屏：高频问题单列（几何判列数）", async ({ page }) => {
   await page.goto("/");
-  const items = page.locator('[data-testid="faq-item"]');
-  await expect(items).toHaveCount(12);
+  // 006 T009：faq-item → question-item（20 题网格，设计内变更）
+  const items = page.locator('[data-testid="question-item"]');
+  await expect(items).toHaveCount(20);
   const boxes = await items.evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();

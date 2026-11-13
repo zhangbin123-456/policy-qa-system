@@ -4,8 +4,10 @@
  *
  * 六要素：① 固定"非官方产品"声明条（含数据日期+收录数状态点）
  * ② 大搜索框（占位文案 = home-config）③ 三分类卡片（CategoryCard）
- * ④ 高频问题区（FaqList 12 条）⑤ 政策库入口（nav + hero 快捷卡）
+ * ④ 高频问题区（006 T009：20 题 QuestionGrid）⑤ 政策库入口（nav + hero 快捷卡）
  * ⑥ 数据更新日期（GET /policies/meta，失败/null → "暂无数据"）。
+ * 006 T010 对齐 _1：hero 热搜快捷按钮组 / 三域卡片标题副标 /
+ * metrics 看板 + 官方直达接入（设计图区块顺序）。
  *
  * 跳转（页面级组件直接 navigate，无父层接 emit）：
  * 搜索/FAQ → /qa?q=；卡片 → /policies?category=；子类 → /policies?keyword=。
@@ -16,11 +18,19 @@
 import { onMounted, ref } from "vue";
 import CategoryCard from "../components/CategoryCard.vue";
 import DisclaimerBar from "../components/DisclaimerBar.vue";
-import FaqList from "../components/FaqList.vue";
+import MetricsBoard from "../components/MetricsBoard.vue";
+import OfficialLinks from "../components/OfficialLinks.vue";
+import QuestionGrid from "../components/QuestionGrid.vue";
 import { homeConfig } from "../config/home-config";
+import { demoQuestions } from "../config/demo-questions";
+import { metrics } from "../config/metrics";
+import { officialLinks } from "../config/official-links";
 import { fetchTimed } from "../lib/fetch-timeout";
 import { isValidQuestion } from "../lib/question";
 import { navigate, linkNavigate } from "../router";
+
+/** 006 T010：hero 热搜快捷按钮组（用户验收反馈：仅 3 条，三域各 1） */
+const hotQuestions = demoQuestions.filter((q) => [2, 8, 14].includes(q.id));
 
 const lastUpdated = ref("");
 /** 四轮 #14：收录数用现行口径（meta.current_total；2026-11-09 用户裁决，
@@ -127,8 +137,8 @@ function goSubcategory(word: string): void {
       </div>
     </header>
 
-    <main class="mx-auto max-w-6xl px-6 pb-16 pt-44">
-      <!-- hero：标题 + 大搜索框 -->
+    <main class="mx-auto max-w-7xl px-6 pb-16 pt-44">
+      <!-- hero：标题 + 副标 + 热搜快捷按钮 + 大搜索框（对齐 _1） -->
       <section class="flex flex-col items-center text-center">
         <h1 class="text-[36px] font-bold tracking-tight text-slate-900">
           郑州本地政策智能问答
@@ -161,11 +171,33 @@ function goSubcategory(word: string): void {
           </button>
         </form>
         <p data-testid="search-hint" class="mt-2 h-5 text-sm text-[#ba1a1a]" role="alert">{{ searchHint }}</p>
+
+        <!-- 热搜快捷按钮（_1：搜索框下方，fire label + 底色 pill） -->
+        <div class="mt-1 flex max-w-3xl flex-wrap items-center justify-center gap-1.5 text-sm text-slate-500">
+          <span class="mr-1 flex items-center gap-1 font-medium">
+            <span class="material-symbols-outlined text-[16px] text-[#DC2626]" aria-hidden="true">local_fire_department</span>
+            市民高频热搜：
+          </span>
+          <button
+            v-for="q in hotQuestions"
+            :key="q.id"
+            type="button"
+            data-testid="hero-hot-question"
+            class="rounded-full bg-slate-200 px-3 py-1 font-mono text-xs text-slate-800 shadow-sm transition-colors hover:bg-slate-300"
+            @click="goQa(q.question)"
+          >
+            {{ q.question }}
+          </button>
+        </div>
       </section>
 
-      <!-- ③ 三分类卡片 -->
+      <!-- ③ 三分类卡片（_1 标题「三大政务核心领域知识库」+ 副标） -->
       <section class="mt-12" aria-labelledby="categories-title">
-        <h2 id="categories-title" class="text-xl font-semibold text-slate-900">三大政策分类</h2>
+        <h2 id="categories-title" class="text-2xl font-bold text-slate-900">三大政务核心领域知识库</h2>
+        <p class="mt-1 text-sm text-slate-500">
+          精准索引郑州市住房公积金管理中心、郑州市医疗保障局、市公安局等现行行政规章，
+          每份文件均带正式发文字号与废止校验。
+        </p>
         <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
           <CategoryCard
             v-for="cat in homeConfig.categories"
@@ -173,18 +205,19 @@ function goSubcategory(word: string): void {
             :category="cat"
             @category="goCategory"
             @subcategory="goSubcategory"
+            @question="goQa"
           />
         </div>
       </section>
 
-      <!-- ④ 高频问题区 -->
-      <section class="mt-12" aria-labelledby="faq-title">
-        <h2 id="faq-title" class="text-xl font-semibold text-slate-900">高频问题</h2>
-        <p class="mt-1 text-sm text-slate-500">点击即问，直达官方依据答案</p>
-        <div class="mt-4">
-          <FaqList :items="homeConfig.faq" @question="goQa" />
-        </div>
+      <!-- ④ 20 题网格（QuestionGrid 自带设计图 h2「面试演示与系统必答高频问题集锦」） -->
+      <section class="mt-12" aria-labelledby="question-grid-title">
+        <QuestionGrid :items="demoQuestions" @question="goQa" />
       </section>
     </main>
+
+    <!-- ⑤ metrics 看板 + 官方直达（设计图顺序：20 题之后；组件自带 max-w-7xl 容器） -->
+    <MetricsBoard :items="metrics" />
+    <OfficialLinks :items="officialLinks" />
   </div>
 </template>

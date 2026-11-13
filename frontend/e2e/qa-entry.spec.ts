@@ -11,7 +11,7 @@ import { test, expect } from "@playwright/test";
 
 async function expectAutoAsk(page: import("@playwright/test").Page, question: string) {
   // 自动提交证据：用户气泡出现（文本=问题）；send() 发送后清空输入框属预期
-  await expect(page.locator(".self-end").first()).toContainText(question.slice(0, 8), { timeout: 30000 });
+  await expect(page.locator("[data-testid=qa-user-bubble]").first()).toContainText(question.slice(0, 8), { timeout: 30000 });
   // 结论块离开占位文案（流式回答开始）
   await expect(page.locator('[data-testid="qa-conclusion"]').last())
     .not.toContainText("输入问题开始查询", { timeout: 30000 });
@@ -30,7 +30,7 @@ test("§2 T006 回归：无 ?q= 进入问答页不自动提交", async ({ page }
   await page.goto("/qa");
   await expect(page.locator('[data-testid="qa-input"]')).toHaveValue("");
   await page.waitForTimeout(1500); // 给足误触发窗口（若有自动提交会出用户气泡）
-  await expect(page.locator(".self-end")).toHaveCount(0);
+  await expect(page.locator("[data-testid=qa-user-bubble]")).toHaveCount(0);
   await expect(page.locator('[data-testid="qa-conclusion"]').first())
     .toContainText("输入问题开始查询");
 });
@@ -59,7 +59,8 @@ test("§2 T007：空/纯符号提交 → 提示「请输入政策问题」且不
 
 liveQa("§3 T007：高频问题点击 → 等价搜索提交（FR-003）", async ({ page }) => {
   await page.goto("/");
-  await page.locator('[data-testid="faq-item"]').nth(1).click(); // 离职后公积金怎么提取？
+  // 006 T009：faq-item → question-item；nth(1)=id 2 离职后公积金怎么提取？
+  await page.locator('[data-testid="question-item"]').nth(1).click();
   await expect(page).toHaveURL(/\/qa$/);
   await expectAutoAsk(page, "离职后公积金怎么提取？");
 });

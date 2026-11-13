@@ -288,6 +288,16 @@ cmd_selftest_005() {
   _ok "selftest-005: up + smoke + contract-diff-005 + seam-503-meta + down all green"
 }
 
+# ---- selftest-006（006 政策库 org 切片：起真栈 → 契约对账 → 拆栈；视觉回归由 e2e 承担） ----
+cmd_selftest_006() {
+  echo "=== dev-stack selftest-006 ==="
+  cmd_up || { _fail "selftest-006: up failed"; cmd_down; exit 1; }
+  "$PY" scripts/contract-diff-006.py || { _fail "selftest-006: contract-diff-006 failed"; cmd_down; exit 1; }
+  _ok "selftest-006: contract-diff-006 green"
+  cmd_down
+  _ok "selftest-006: up + contract-diff-006 + down all green"
+}
+
 case "${1:-}" in
   up)       cmd_up ;;
   down)     cmd_down "${2:-}" ;;
@@ -295,8 +305,9 @@ case "${1:-}" in
   selftest) cmd_selftest ;;
   selftest-004) cmd_selftest_004 ;;
   selftest-005) cmd_selftest_005 ;;
+  selftest-006) cmd_selftest_006 ;;
   *)
-    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest|selftest-004|selftest-005}"
+    echo "usage: bash scripts/dev-stack.sh {up|down|status|selftest|selftest-004|selftest-005|selftest-006}"
     exit 1
     ;;
 esac

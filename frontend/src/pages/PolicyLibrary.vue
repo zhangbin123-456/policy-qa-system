@@ -23,6 +23,8 @@ type ListItem = {
   publish_date: string;
   validity_status: string;
   policy_level: string;
+  /** 006 契约 v1.3：溯源操作列「原件」外链 */
+  source_url: string;
 };
 
 const CATEGORIES = ["all", "公积金", "医保", "落户"] as const;
@@ -36,6 +38,17 @@ const VALIDITIES = [
   { value: "current", label: "现行有效" },
   { value: "repealed", label: "已废止" },
   { value: "all", label: "全部时效" },
+] as const;
+
+/** 006 契约 v1.2：发文机关筛选（4 大机构 + 其他兜底；与后端 ORG_MAP 同源语义，
+ *  双向注释引用——backend/src/services/policy-query.ts） */
+const ORGS = [
+  { value: "all", label: "全部机关" },
+  { value: "gov", label: "市人民政府 / 办" },
+  { value: "gjj", label: "住房公积金管理中心" },
+  { value: "ybj", label: "医疗保障局" },
+  { value: "ga", label: "公安局" },
+  { value: "other", label: "其他" },
 ] as const;
 
 /** 005 契约：/policies?category=公积金 → 预选分类（时效仍默认现行有效） */
@@ -70,8 +83,16 @@ function initialPage(): number {
   return /^\d+$/.test(v) ? parseInt(v, 10) : 1;
 }
 
+/** 006 契约 v1.2：/policies?org=gjj → 预选机关（非法值回落 all） */
+function initialOrg(): (typeof ORGS)[number]["value"] {
+  const v = getSearchParam("org");
+  if (v === null || v === "") return "all";
+  return ORGS.some((x) => x.value === v) ? (v as (typeof ORGS)[number]["value"]) : "all";
+}
+
 const category = ref<(typeof CATEGORIES)[number]>(initialCategory());
 const validity = ref<(typeof VALIDITIES)[number]["value"]>(initialValidity());
+const org = ref<(typeof ORGS)[number]["value"]>(initialOrg());
 const page = ref(initialPage());
 const keyword = ref(initialKeyword());
 const items = ref<ListItem[]>([]);
@@ -89,6 +110,9 @@ function buildListUrl(cat: string, val: string, p: number): string {
     `&validity=${encodeURIComponent(val)}&page=${p}&page_size=20`;
   if (keyword.value.trim()) {
     url += `&keyword=${encodeURIComponent(keyword.value.trim())}`;
+  }
+  if (org.value !== "all") {
+    url += `&org=${encodeURIComponent(org.value)}`;
   }
   return url;
 }
@@ -156,6 +180,8 @@ function syncUrl(): void {
   // 合法 URL 挂载归一化后字节不变（四轮 e2e 回归）
   if (keyword.value.trim()) q.set("keyword", keyword.value.trim());
   if (validity.value !== "current") q.set("validity", validity.value);
+  // 006 v1.2：org 紧随 validity（追加顺序=本生产者；合法 URL 字节不变——LEARNINGS 005）
+  if (org.value !== "all") q.set("org", org.value);
   if (page.value > 1) q.set("page", String(page.value));
   const qs = q.toString();
   window.history.replaceState({}, "", "/policies" + (qs ? "?" + qs : ""));
@@ -176,6 +202,14 @@ function selectValidity(v: (typeof VALIDITIES)[number]["value"]): void {
   syncUrl();
   void fetchList();
   void fetchCounts();
+}
+
+function selectOrg(o: (typeof ORGS)[number]["value"]): void {
+  if (org.value === o) return;
+  org.value = o;
+  page.value = 1;
+  syncUrl();
+  void fetchList();
 }
 
 function doSearch(): void {
@@ -277,6 +311,26 @@ function saveLibQuery(e: MouseEvent, url: string): void {
           </button>
         </div>
 
+        <!-- 006 v1.2：发文机关筛选（4 大机构 + 其他兜底；与后端 ORG_MAP 同源语义） -->
+        <div class="mb-2 mt-4 flex items-center gap-1.5 text-[13px] text-slate-500">
+          发文机关
+        </div>
+        <div data-testid="org-chips" class="flex flex-wrap items-center gap-2">
+          <button
+            v-for="o in ORGS"
+            :key="o.value"
+            type="button"
+            data-testid="org-chip"
+            class="rounded border px-3 py-1 text-[13px] font-medium transition-colors"
+            :class="org === o.value
+              ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
+              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'"
+            @click="selectOrg(o.value)"
+          >
+            {{ o.label }}
+          </button>
+        </div>
+
         <!-- 列表内搜索（T010，FR-005；EP 输入组件基底，D8） -->
         <div class="mt-4 flex max-w-md items-center gap-2">
           <el-input
@@ -341,9 +395,32 @@ function saveLibQuery(e: MouseEvent, url: string): void {
               <span class="text-[13px] text-slate-700">{{ row.issuing_org }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="发布日期" width="120">
+          <el-table-column label="施行日期" width="130">
             <template #default="{ row }">
               <span class="font-mono text-[12px] text-slate-600">{{ row.publish_date }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="溯源与操作" width="170" align="right">
+            <template #default="{ row }">
+              <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                <a
+                  data-testid="row-read-btn"
+                  class="rounded bg-[#1E40AF] px-2.5 py-1 text-[12px] font-medium text-white shadow-sm transition-colors hover:bg-[#1D4ED8]"
+                  :href="'/policies/' + encodeURIComponent(row.doc_no)"
+                  @click="saveLibQuery($event, '/policies/' + encodeURIComponent(row.doc_no))"
+                >条款研读</a>
+                <a
+                  data-testid="row-source-btn"
+                  class="flex items-center gap-0.5 rounded bg-slate-100 px-2 py-1 text-[12px] font-medium text-slate-700 transition-colors hover:bg-slate-200"
+                  :href="row.source_url"
+                  target="_blank"
+                  rel="noreferrer"
+                  title="打开官方政务外链原件"
+                >
+                  <span class="material-symbols-outlined text-[12px]">open_in_new</span>
+                  原件
+                </a>
+              </div>
             </template>
           </el-table-column>
           <template #empty>

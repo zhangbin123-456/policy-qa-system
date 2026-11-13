@@ -25,7 +25,7 @@ liveQa("J1：首页搜索 → /qa 自动提问 → 流式回答 → 引用侧栏
   // 审查 1「刷新/前进后退不重复付费提问」；交接证据在③的用户气泡与流式开始）
   await expect(page).toHaveURL(/\/qa$/);
   // ③ 002 入口：用户气泡含问题 + 流式结论块离开占位（SSE 开始）
-  await expect(page.locator(".self-end").first()).toContainText(q.slice(0, 8), { timeout: 30000 });
+  await expect(page.locator("[data-testid=qa-user-bubble]").first()).toContainText(q.slice(0, 8), { timeout: 30000 });
   await expect(page.locator('[data-testid="qa-conclusion"]').last())
     .not.toContainText("输入问题开始查询", { timeout: 30000 });
   // ④ 002→003 交接（本缺口核心段）：引用侧栏条目出现（真实流 citations 事件）

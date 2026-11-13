@@ -8,6 +8,8 @@ import CategoryCard from "../src/components/CategoryCard.vue";
  * - 卡片点击 → emit("category", name)（跳政策库 category 预选）
  * - 子类点击 → emit("subcategory", word)（跳政策库 keyword 预填），
  *   且不冒泡触发卡片点击（.stop）
+ * - 006 验收反馈：徽章（N 份规范性文件）+ 简介 + 核心经办分类 label +
+ *   快速提问条 → emit("question")
  * 视觉：DESIGN.md Level 1 卡片（白面板 + 1px 边框）+ 8pt 网格 + Material Symbols。
  */
 
@@ -15,6 +17,9 @@ const CATEGORY = {
   name: "公积金",
   icon: "account_balance",
   subcategories: ["提取", "贷款", "缴存"],
+  description: "涵盖郑州住房公积金提取、缴存基数核算、个人住房组合贷与商转公认定细则。",
+  fileCount: 35,
+  quickQuestion: "租房提取公积金需要什么材料、能提多少？",
 } as const;
 
 describe("CategoryCard", () => {
@@ -37,6 +42,21 @@ describe("CategoryCard", () => {
     const w = mount(CategoryCard, { props: { category: CATEGORY } });
     await w.findAll('[data-testid="subcategory-entry"]')[0].trigger("click");
     expect(w.emitted("subcategory")).toEqual([["提取"]]);
+    expect(w.emitted("category")).toBeUndefined();
+  });
+
+  test("006 验收反馈：徽章/简介/核心经办分类/快速提问条渲染", () => {
+    const w = mount(CategoryCard, { props: { category: CATEGORY } });
+    expect(w.text()).toContain("35 份规范性文件");
+    expect(w.text()).toContain("涵盖郑州住房公积金提取");
+    expect(w.text()).toContain("核心经办分类");
+    expect(w.text()).toContain("快速提问：租房提取公积金需要什么材料、能提多少？");
+  });
+
+  test("006 验收反馈：快速提问点击 emit question 且不冒泡卡片点击", async () => {
+    const w = mount(CategoryCard, { props: { category: CATEGORY } });
+    await w.find('[data-testid="quick-ask-btn"]').trigger("click");
+    expect(w.emitted("question")).toEqual([["租房提取公积金需要什么材料、能提多少？"]]);
     expect(w.emitted("category")).toBeUndefined();
   });
 

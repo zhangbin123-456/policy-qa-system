@@ -11,6 +11,8 @@ import { queryPolicies, queryPolicyDetail } from "../services/policy-query";
 
 const CATEGORIES = new Set(["公积金", "医保", "落户", "all"]);
 const VALIDITIES = new Set(["current", "repealed", "all"]);
+/** 006 契约 v1.2：org 允许值（非法值忽略等价 all，语义见 policy-query ORG_MAP） */
+const ORG_VALUES = new Set(["gov", "gjj", "ybj", "ga", "other", "all"]);
 
 function intQuery(raw: string | undefined, fallback: number): number {
   const n = parseInt(raw ?? "", 10);
@@ -60,6 +62,10 @@ export function policiesRoutes(pool: Pool): Hono {
     const pageSize = Math.min(100, Math.max(1, intQuery(c.req.query("page_size"), 20)));
     // 关键词长度钳制（防超长 ILIKE 拖垮查询）
     const keyword = (c.req.query("keyword") ?? "").trim().slice(0, 100);
+    // 006 契约 v1.2：org 发文机关筛选；非法值忽略（等价 all，不返回 400）
+    const org = c.req.query("org") ?? "all";
+    const orgVal = (ORG_VALUES.has(org) ? org : "all") as
+      | "gov" | "gjj" | "ybj" | "ga" | "other" | "all";
 
     try {
       const result = await queryPolicies(pool, {
@@ -68,6 +74,7 @@ export function policiesRoutes(pool: Pool): Hono {
         page,
         pageSize,
         keyword,
+        org: orgVal,
       });
       return c.json(result);
     } catch (e) {

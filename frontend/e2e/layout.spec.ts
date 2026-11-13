@@ -48,3 +48,16 @@ test("列表表格内角标文字单行", async ({ page }) => {
     .evaluateAll((els) => els.map((el) => el.scrollHeight > el.clientHeight + 1));
   expect(wraps.every((w) => !w)).toBe(true);
 });
+
+test("006 T017：768px 视口 6 列矩阵无页面级横向滚动 + 列头单行", async ({ page }) => {
+  await page.goto("/policies");
+  await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
+  // 页面级无横向滚动（表格容器内部可滚，research.md R6）
+  const over = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth);
+  expect(over).toBeLessThanOrEqual(1);
+  // 列头单行不换行（LEARNINGS 004 几何口径）
+  const wraps = await page.locator(".el-table__header th")
+    .evaluateAll((els) => els.map((el) => el.scrollHeight > el.clientHeight + 1));
+  expect(wraps.every((w) => !w)).toBe(true);
+});

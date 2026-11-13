@@ -2,6 +2,7 @@ import { createApp, h } from "vue";
 import "element-plus/dist/index.css";
 import "./style.css";
 import { initRouter } from "./router";
+import SiteFooter from "./components/SiteFooter.vue";
 
 /**
  * 005 路由改造（用户裁决 2026-11-08）：hash 路由 → history 路由。
@@ -15,6 +16,7 @@ const { route } = initRouter();
 
 createApp({
   setup() {
-    return () => h(route.value.comp, { key: route.value.key });
+    // 006 T008：SiteFooter 全局挂载（router 组件外，4 页共享，FR-003）
+    return () => [h(route.value.comp, { key: route.value.key }), h(SiteFooter)];
   },
 }).mount("#app");
