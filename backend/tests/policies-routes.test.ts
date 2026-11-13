@@ -70,8 +70,9 @@ describe("GET /policies 列表接口", () => {
     expect(body.page_size).toBe(20);
     expect(body.out_of_range).toBe(false);
     const keys = Object.keys(body.items[0]).sort();
+    // 006 v1.3：items 行新增 source_url（溯源操作列「原件」外链）
     expect(keys).toEqual(["doc_no", "issuing_org", "policy_level",
-      "publish_date", "title", "validity_status"].sort());
+      "publish_date", "source_url", "title", "validity_status"].sort());
   });
 
   test("组合筛选 + 中文参数 URL 编码", async () => {

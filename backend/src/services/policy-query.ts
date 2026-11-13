@@ -24,6 +24,8 @@ export type PolicyListItem = {
   publish_date: string;
   validity_status: string;
   policy_level: string;
+  /** 006 契约 v1.3：溯源操作列「原件」外链直跳需要 */
+  source_url: string;
 };
 
 export type PolicyListResult = {
@@ -130,7 +132,7 @@ export async function queryPolicies(
   const rows = await pool.query(
     `SELECT doc_no, title, issuing_org,
             to_char(publish_date, 'YYYY-MM-DD') AS publish_date,
-            status AS validity_status, policy_level
+            status AS validity_status, policy_level, source_url
      FROM policies ${where}
      ORDER BY publish_date DESC, doc_no DESC
      LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,

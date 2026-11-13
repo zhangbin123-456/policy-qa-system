@@ -174,8 +174,9 @@ describe("queryPolicies 列表查询", () => {
   test("列表行形状与契约 §1 逐字段一致", async () => {
     const r = await queryPolicies(pool, { ...base, validity: "all" });
     const keys = Object.keys(r.items[0]).sort();
+    // 006 v1.3：items 行新增 source_url（溯源操作列「原件」外链）
     expect(keys).toEqual(["doc_no", "issuing_org", "policy_level",
-      "publish_date", "title", "validity_status"].sort());
+      "publish_date", "source_url", "title", "validity_status"].sort());
   });
 });
 
