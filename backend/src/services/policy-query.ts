@@ -13,6 +13,8 @@ export type PolicyListParams = {
   page: number;
   pageSize: number;
   keyword: string;
+  /** 006 契约 v1.2：发文机关筛选；all/非法值 → 不加条件（等价 all） */
+  org: "gov" | "gjj" | "ybj" | "ga" | "other" | "all";
 };
 
 export type PolicyListItem = {
@@ -54,6 +56,27 @@ const VALIDITY_MAP: Record<PolicyListParams["validity"], string | null> = {
   all: null,
 };
 
+/**
+ * 006 契约 v1.2：发文机关筛选映射（data-model.md 实体 5）。
+ * 与前端 config（PolicyLibrary 筛选选项）同源语义，双向注释引用；
+ * 机构→选项映射随 DB 值分布更新（快照 2026-11-13）。
+ * other 用 NOT IN 兜底：新增机构天然归「其他」，无需改本表。
+ */
+const ORG_MAP: Record<Exclude<PolicyListParams["org"], "all">, string[]> = {
+  gov: ["郑州市人民政府", "郑州市人民政府办公厅", "郑州市政府"],
+  gjj: ["郑州住房公积金管理中心"],
+  ybj: ["郑州市医疗保障局"],
+  ga: ["郑州市公安局"],
+  other: [
+    "郑州市人民政府",
+    "郑州市人民政府办公厅",
+    "郑州市政府",
+    "郑州住房公积金管理中心",
+    "郑州市医疗保障局",
+    "郑州市公安局",
+  ],
+};
+
 /** ILIKE 通配符转义（% _ \），关键词按字面匹配 */
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => "\\" + c);
@@ -78,6 +101,17 @@ export async function queryPolicies(
   if (params.keyword) {
     vals.push(`%${escapeLike(params.keyword)}%`);
     conds.push(`(title ILIKE $${vals.length} OR doc_no ILIKE $${vals.length})`);
+  }
+  // 006 契约 v1.2：发文机关筛选（all/未传/非法 → 不加条件）
+  if (params.org && params.org !== "all" && ORG_MAP[params.org]) {
+    const orgs = ORG_MAP[params.org];
+    const op = params.org === "other" ? "NOT IN" : "IN";
+    const phs: string[] = [];
+    for (const o of orgs) {
+      vals.push(o);
+      phs.push(`$${vals.length}`);
+    }
+    conds.push(`issuing_org ${op} (${phs.join(", ")})`);
   }
   const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
 

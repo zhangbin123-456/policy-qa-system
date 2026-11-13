@@ -216,3 +216,55 @@ describe("queryPolicyDetail 详情查询", () => {
     expect(d).toBeNull();
   });
 });
+
+// ---- 006 T015：org 发文机关筛选（契约 v1.2） ----
+
+describe("queryPolicies org 发文机关筛选（006 契约 v1.2）", () => {
+  test("org=gjj → 仅公积金中心文件（现行有效口径 1 条）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "gjj" });
+    expect(r.total).toBe(1);
+    expect(r.items.map((i) => i.doc_no)).toEqual(["郑公积金〔2025〕1号"]);
+  });
+
+  test("org=ybj → 仅医保局文件（3 条含图片附件行）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "ybj" });
+    expect(r.total).toBe(3);
+    for (const item of r.items) expect(item.issuing_org).toBe("郑州市医疗保障局");
+  });
+
+  test("org=gov → 市政府/办公厅文件（H1 一条）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "gov" });
+    expect(r.total).toBe(1);
+    expect(r.items[0].doc_no).toBe("郑政办〔2017〕127号");
+  });
+
+  test("org=ga → 样本无公安局文件 → 0 条", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "ga" });
+    expect(r.total).toBe(0);
+  });
+
+  test("org=other → 非四机构文件（国务院 G4；validity=all 才可见）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "other", validity: "all" });
+    expect(r.total).toBe(1);
+    expect(r.items[0].issuing_org).toBe("国务院");
+  });
+
+  test("非法 org → 等价 all（不返回 400，契约兼容性）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "abc" });
+    const all = await queryPolicies(pool, { ...base });
+    expect(r.total).toBe(all.total);
+  });
+
+  test("org 与 category 组合筛选", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "gjj", category: "医保" });
+    expect(r.total).toBe(0);
+    const r2 = await queryPolicies(pool, { ...base, org: "ybj", category: "医保" });
+    expect(r2.total).toBe(3);
+  });
+
+  test("响应形状零变化（items 行含 issuing_org，004 契约兼容）", async () => {
+    const r = await queryPolicies(pool, { ...base, org: "gjj" });
+    expect(Object.keys(r)).toEqual(["items", "total", "page", "page_size", "out_of_range"]);
+    expect(r.items[0]).toHaveProperty("issuing_org");
+  });
+});
