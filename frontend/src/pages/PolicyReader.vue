@@ -11,7 +11,8 @@
 import { computed, onMounted, ref } from "vue";
 import DisclaimerBar from "../components/DisclaimerBar.vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
-import PolicyMarkdown from "../components/PolicyMarkdown";
+import PolicyMarkdown, { extractToc } from "../components/PolicyMarkdown";
+import PolicyToc from "../components/PolicyToc.vue";
 import { fetchTimed } from "../lib/fetch-timeout";
 import { linkNavigate, policiesDocFromPath, LIB_BACK_QUERY_KEY } from "../router";
 
@@ -74,13 +75,27 @@ const META_ROWS = computed(() => {
     { label: "政策层级", value: d.policy_level },
   ];
 });
+
+/** 006 T013（FR-007）：正文条款大纲（与正文块锚点同源；空正文 → 空大纲） */
+const toc = computed(() => (detail.value ? extractToc(detail.value.content) : []));
+
+/** TOC 点击 → 滚动到正文块 + 短暂 ring 高亮（交互参照 CitationSidebar.locate 模式） */
+function onTocLocate(id: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  el.classList.add("ring-2", "ring-[#1E40AF]", "rounded");
+  window.setTimeout(() => {
+    el.classList.remove("ring-2", "ring-[#1E40AF]", "rounded");
+  }, 1800);
+}
 </script>
 
 <template>
   <div class="min-h-screen bg-slate-50">
     <!-- 非官方声明顶栏（FR-008 全站；四轮 #20 共享 DisclaimerBar） -->
     <DisclaimerBar />
-    <main class="mx-auto max-w-4xl px-6 py-6">
+    <main class="mx-auto max-w-6xl px-6 py-6">
       <a
         data-testid="back-link"
         class="mb-3 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
@@ -162,33 +177,43 @@ const META_ROWS = computed(() => {
           </div>
         </section>
 
-        <!-- 全文 / 图片附件降级（FR-007：无解析文本硬展示） -->
-        <section
-          v-if="detail.attachment_kind === 'image'"
-          class="rounded-lg border border-slate-200 bg-white p-8 text-center"
-        >
-          <span class="material-symbols-outlined mb-2 text-[28px] text-slate-400">image</span>
-          <p class="text-[14px] text-slate-700">原文为图片格式</p>
-          <p class="mt-1 text-[12px] text-slate-500">
-            该政策原文以图片附件发布，无法解析为文本，请通过下方链接查看官方原文
-          </p>
-        </section>
-        <section v-else class="rounded-lg border border-slate-200 bg-white p-5">
-          <PolicyMarkdown :text="detail.content" />
-        </section>
+        <!-- 006 T013：正文 + 右侧 TOC 双列（设计图 _3「正文条款大纲」形态） -->
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_230px]">
+          <div class="min-w-0">
+            <!-- 全文 / 图片附件降级（FR-007：无解析文本硬展示） -->
+            <section
+              v-if="detail.attachment_kind === 'image'"
+              class="rounded-lg border border-slate-200 bg-white p-8 text-center"
+            >
+              <span class="material-symbols-outlined mb-2 text-[28px] text-slate-400">image</span>
+              <p class="text-[14px] text-slate-700">原文为图片格式</p>
+              <p class="mt-1 text-[12px] text-slate-500">
+                该政策原文以图片附件发布，无法解析为文本，请通过下方链接查看官方原文
+              </p>
+            </section>
+            <section v-else class="rounded-lg border border-slate-200 bg-white p-5">
+              <PolicyMarkdown :text="detail.content" />
+            </section>
 
-        <!-- 官方原文（_2 open_in_new 形态） -->
-        <div class="mt-4 flex justify-end">
-          <a
-            data-testid="source-link"
-            class="inline-flex items-center gap-1.5 rounded border border-[#1E40AF] px-4 py-2 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
-            :href="detail.source_url"
-            target="_blank"
-            rel="noreferrer"
-          >
-            查看官方原文
-            <span class="material-symbols-outlined text-[16px]">open_in_new</span>
-          </a>
+            <!-- 官方原文（_2 open_in_new 形态） -->
+            <div class="mt-4 flex justify-end">
+              <a
+                data-testid="source-link"
+                class="inline-flex items-center gap-1.5 rounded border border-[#1E40AF] px-4 py-2 text-[13px] font-medium text-[#1E40AF] hover:bg-[#1E40AF] hover:text-white"
+                :href="detail.source_url"
+                target="_blank"
+                rel="noreferrer"
+              >
+                查看官方原文
+                <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- 右侧 TOC（sticky 跟随滚动；空大纲不渲染） -->
+          <div v-if="toc.length > 0" class="self-start lg:sticky lg:top-20">
+            <PolicyToc :items="toc" @locate="onTocLocate" />
+          </div>
         </div>
       </template>
     </main>

@@ -116,4 +116,33 @@ test.describe("L2 token 断言 · 阅读页", () => {
       animations: "disabled",
     });
   });
+
+  test("006 T013：TOC 大纲渲染与点击定位（几何断言：目标条款 top 进入视口）", async ({ page }) => {
+    // 郑政办〔2023〕26号 无条款结构（TOC 应不渲染）；改用有条款文件单独验证
+    await page.goto("/policies/" + encodeURIComponent("郑政办〔2018〕3号"));
+    await page.waitForSelector('[data-testid="reader-docno"]', { timeout: 15000 });
+    const toc = page.locator('[data-testid="toc-panel"]');
+    await expect(toc).toBeVisible();
+    const entries = page.locator('[data-testid="toc-entry"]');
+    expect(await entries.count()).toBeGreaterThan(0);
+    // 点击第一个条目 → 其锚点元素滚动进视口（poll-retry 等最终态，禁固定 sleep）
+    const firstId = await entries.first().getAttribute("data-toc-id");
+    await entries.first().click();
+    await page.waitForFunction(
+      (id) => {
+        const el = document.getElementById(id as string);
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.top < window.innerHeight;
+      },
+      firstId,
+      { timeout: 10000 },
+    );
+  });
+
+  test("006 T013：无条款正文 → TOC 不渲染（郑政办〔2023〕26号）", async ({ page }) => {
+    await page.goto("/policies/" + encodeURIComponent("郑政办〔2023〕26号"));
+    await page.waitForSelector('[data-testid="reader-docno"]', { timeout: 15000 });
+    await expect(page.locator('[data-testid="toc-panel"]')).toHaveCount(0);
+  });
 });

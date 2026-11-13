@@ -38,6 +38,7 @@ function levelClass(level: number): string {
         <button
           type="button"
           data-testid="toc-entry"
+          :data-toc-id="item.id"
           class="w-full rounded px-2 py-1 text-left text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#1E40AF]"
           :class="levelClass(item.level)"
           @click="emit('locate', item.id)"
