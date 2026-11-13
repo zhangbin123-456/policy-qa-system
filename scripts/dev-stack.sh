@@ -36,7 +36,7 @@ kill_port() { # kill_port <port> <name>
   local pid
   pid="$(port_pid "$1")"
   if [ -n "$pid" ]; then
-    taskkill //F //PID "$pid" >/dev/null 2>&1 || true
+    taskkill //F //T //PID "$pid" >/dev/null 2>&1 || true
     echo "stopped $2 (pid $pid, port $1)"
   else
     echo "$2 not listening (port $1)"
@@ -91,19 +91,22 @@ up_pg() {
 }
 
 up_rag() {
-  "$PY" -m uvicorn rag.serve:create_app --factory --host 127.0.0.1 --port "$RAG_PORT" \
+  kill_port "$RAG_PORT" "rag(stale)"
+  nohup "$PY" -m uvicorn rag.serve:create_app --factory --host 127.0.0.1 --port "$RAG_PORT" \
     > "$LOG_DIR/rag.log" 2>&1 &
   wait_http "http://127.0.0.1:$RAG_PORT/health" "rag" 30
 }
 
 up_backend() {
-  (cd backend && bun --env-file=../.env --env-file=../.env.local src/index.ts \
+  kill_port "$BACKEND_PORT" "backend(stale)"
+  (cd backend && nohup bun --env-file=../.env --env-file=../.env.local src/index.ts \
     > "$LOG_DIR/backend.log" 2>&1 &)
   wait_http "http://127.0.0.1:$BACKEND_PORT/policy-validity/cards" "backend" 30
 }
 
 up_frontend() {
-  (cd frontend && bunx vite --port "$FRONTEND_PORT" \
+  kill_port "$FRONTEND_PORT" "frontend(stale)"
+  (cd frontend && nohup bunx vite --port "$FRONTEND_PORT" \
     > "$LOG_DIR/frontend.log" 2>&1 &)
   wait_http "http://localhost:$FRONTEND_PORT/" "frontend" 30
 }
