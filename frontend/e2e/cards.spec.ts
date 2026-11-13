@@ -60,3 +60,50 @@ test("§4 T009：9 个子类入口命中率点检（每类结果非空）", asyn
     }
   }
 });
+
+// ---- 006 T017：6 列矩阵 + 发文机关筛选 ----
+
+test("006 T017：6 列列头与设计图一致（AI 引用列不落地）", async ({ page }) => {
+  await page.goto("/policies");
+  await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
+  const headers = await page.locator(".el-table__header th").allTextContents();
+  const joined = headers.map((t) => t.trim()).join("|");
+  for (const h of ["时效状态", "政策标题", "发文字号", "发文机关", "施行日期", "溯源与操作"]) {
+    expect(joined).toContain(h);
+  }
+  // 决议清单 #4：虚构计数列不落地
+  expect(joined).not.toContain("AI 引用");
+});
+
+test("006 T017：机关筛选 → 列表/计数联动 + URL 字节稳定", async ({ page }) => {
+  await page.goto("/policies");
+  await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
+  // 选「住房公积金管理中心」
+  await page.locator('[data-testid="org-chip"]', { hasText: "住房公积金管理中心" }).click();
+  await expect(page).toHaveURL(/\/policies\?org=gjj/);
+  // 表格行机关全部为公积金中心（现行口径可能 0 行 → 空态合法，断言空态或机关一致）
+  await page.waitForTimeout(600);
+  const orgs = await page.locator(".el-table__body tr td:nth-child(4)").allTextContents();
+  if (orgs.length > 0) {
+    for (const o of orgs) expect(o.trim()).toBe("郑州住房公积金管理中心");
+  } else {
+    await expect(page.locator("text=该条件下暂无政策文件")).toBeVisible();
+  }
+  // 切「其他」→ URL 更新；切「全部机关」→ org 参数消失（合法 URL 字节不变）
+  await page.locator('[data-testid="org-chip"]', { hasText: "其他" }).click();
+  await expect(page).toHaveURL(/org=other/);
+  await page.locator('[data-testid="org-chip"]', { hasText: "全部机关" }).click();
+  await expect(page).not.toHaveURL(/org=/);
+});
+
+test("006 T017：溯源操作列双按钮（条款研读→阅读页 / 原件→新标签外链）", async ({ page }) => {
+  await page.goto("/policies");
+  await page.waitForSelector('[data-testid="row-docno"]', { timeout: 15000 });
+  const readBtn = page.locator('[data-testid="row-read-btn"]').first();
+  await expect(readBtn).toContainText("条款研读");
+  await expect(readBtn).toHaveAttribute("href", /\/policies\//);
+  const sourceBtn = page.locator('[data-testid="row-source-btn"]').first();
+  await expect(sourceBtn).toContainText("原件");
+  await expect(sourceBtn).toHaveAttribute("target", "_blank");
+  await expect(sourceBtn).toHaveAttribute("rel", /noreferrer/);
+});
