@@ -18,8 +18,8 @@ test("§1 首页六要素齐全（AC-F4-01）", async ({ page }) => {
   await expect(page.locator('[data-testid="home-search-input"]')).toBeVisible();
   // ③ 三分类卡片
   await expect(page.locator('[data-testid="category-card"]')).toHaveCount(3);
-  // ④ 高频问题 12 条
-  await expect(page.locator('[data-testid="faq-item"]')).toHaveCount(12);
+  // ④ 20 题网格（006 T009：12 条 FaqList → 20 题 QuestionGrid，设计内变更）
+  await expect(page.locator('[data-testid="question-item"]')).toHaveCount(20);
   // ⑤ 政策库入口
   await expect(page.locator('[data-testid="library-entry"]')).toHaveAttribute("href", "/policies");
   // ⑥ 数据更新日期（真实 meta 端点：非「暂无数据」）

@@ -59,7 +59,8 @@ test("§2 T007：空/纯符号提交 → 提示「请输入政策问题」且不
 
 liveQa("§3 T007：高频问题点击 → 等价搜索提交（FR-003）", async ({ page }) => {
   await page.goto("/");
-  await page.locator('[data-testid="faq-item"]').nth(1).click(); // 离职后公积金怎么提取？
+  // 006 T009：faq-item → question-item；nth(1)=id 2 离职后公积金怎么提取？
+  await page.locator('[data-testid="question-item"]').nth(1).click();
   await expect(page).toHaveURL(/\/qa$/);
   await expectAutoAsk(page, "离职后公积金怎么提取？");
 });

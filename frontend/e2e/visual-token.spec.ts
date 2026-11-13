@@ -8,7 +8,42 @@ import { test, expect } from "@playwright/test";
  *   - D7：文号/日期/条款号等宽（JetBrains Mono → font-mono）
  *   - §Shapes：角标方角 4px（rounded），非胶囊（rounded-full）
  * 截图基线：e2e/visual-token.spec.ts-snapshots/（首跑生成 → 人审裁决后入库）
+ * 006 T011：新增首页 token 断言 + 截图基线（metrics 看板/20 题网格/footer）。
  */
+
+test.describe("L2 token 断言 · 首页", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector('[data-testid="metrics-board"]', { timeout: 15000 });
+  });
+
+  test("metrics 数值主色 = Primary Navy #1E40AF", async ({ page }) => {
+    const v = page.locator('[data-testid="metric-value"]').first();
+    const color = await v.evaluate(
+      (el) => getComputedStyle(el).color);
+    expect(color).toBe("rgb(30, 64, 175)");
+  });
+
+  test("20 题 tab 激活态 = Primary Navy #1E40AF 白字", async ({ page }) => {
+    const tab = page.locator('[data-testid="question-tab"]').first();
+    const bg = await tab.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg).toBe("rgb(30, 64, 175)");
+  });
+
+  test("文号/域名等宽（D7：computed fontFamily 含 mono）", async ({ page }) => {
+    const domains = page.locator('[data-testid="official-link"] span.font-mono').first();
+    const family = await domains.evaluate(
+      (el) => getComputedStyle(el).fontFamily);
+    expect(family.toLowerCase()).toContain("mono");
+  });
+
+  test("首页截图基线", async ({ page }) => {
+    await expect(page).toHaveScreenshot("home-page.png", {
+      fullPage: false,
+      animations: "disabled",
+    });
+  });
+});
 
 test.describe("L2 token 断言 · 政策库页", () => {
   test.beforeEach(async ({ page }) => {

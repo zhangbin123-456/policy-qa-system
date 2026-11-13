@@ -70,7 +70,7 @@ import { officialLinks } from "../config/official-links";
             <span
               v-else
               data-testid="footer-decl-text"
-              class="text-sm text-slate-400"
+              class="text-sm text-slate-500"
             >{{ link.label }}</span>
           </template>
         </div>

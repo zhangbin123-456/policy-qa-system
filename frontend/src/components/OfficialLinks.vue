@@ -56,7 +56,7 @@ const HOTLINES = "郑州市政务服务便民热线：0371-12345 · 住房公积
                 >open_in_new</span>
               </div>
               <span class="text-xs text-slate-500">{{ item.description }}</span>
-              <span class="mt-1 font-mono text-xs text-slate-400">{{ item.url.replace("https://", "") }}</span>
+              <span class="mt-1 font-mono text-xs text-slate-500">{{ item.url.replace("https://", "") }}</span>
             </a>
           </div>
         </div>
@@ -82,7 +82,7 @@ const HOTLINES = "郑州市政务服务便民热线：0371-12345 · 住房公积
             本平台系非官方学术与求职研发项目，数据供参考检索；具体经办请以郑州市行政机构正式发布与窗口核验为准。
           </p>
         </div>
-        <p class="mt-4 font-mono text-xs text-slate-400">数据校验基准日：2026-11-11</p>
+        <p class="mt-4 font-mono text-xs text-slate-500">数据校验基准日：2026-11-11</p>
       </div>
     </div>
   </section>
