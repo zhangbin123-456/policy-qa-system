@@ -70,10 +70,19 @@ interface Msg {
   text: string;
   /** assistant 消息的引用快照（003 T007：citations 到达时绑定，多轮各答各用） */
   refs: CitationRef[];
+  /** 006 T014：消息时间戳（创建时生成，设计图对话流同款展示） */
+  ts: string;
 }
 
 const TICK_MS = 15;
 const MAX_CHARS = 200;
+
+/** 006 T014：消息时间戳 HH:MM:SS（设计图对话流同款；本地时区） */
+function nowHms(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
 /** 四轮 #7：进行中的 SSE 请求控制器——卸载时中止（后端继续生成 = 付费白烧） */
 let activeAbort: AbortController | null = null;
 /** DESIGN.md Bottom Layer 免责固定文案（逐字） */
@@ -283,8 +292,8 @@ async function send(): Promise<void> {
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
-  messages.value.push({ role: "user", text: q, refs: [] });
-  messages.value.push({ role: "assistant", text: "", refs: [] });
+  messages.value.push({ role: "user", text: q, refs: [], ts: nowHms() });
+  messages.value.push({ role: "assistant", text: "", refs: [], ts: nowHms() });
   input.value = "";
 
   try {
@@ -340,35 +349,91 @@ async function send(): Promise<void> {
          多轮消息全部渲染（M-4 回归：追问后历史答案不丢） -->
     <div class="flex flex-col gap-2">
       <template v-for="(msg, i) in messages" :key="i">
-        <div
-          v-if="msg.role === 'user'"
-          class="self-end max-w-[85%] rounded-xl bg-[#1E40AF] px-4 py-2 text-sm text-white shadow-sm"
-        >
-          {{ msg.text }}
+        <!-- 用户消息（006 T014 对齐 ai/code.html：头像 + 气泡 + 时间戳双勾） -->
+        <div v-if="msg.role === 'user'" class="flex items-start justify-end gap-2 pl-10">
+          <div class="flex max-w-[85%] flex-col items-end gap-1">
+            <div
+              data-testid="qa-user-bubble"
+              class="rounded-xl rounded-tr-none bg-[#1E40AF] px-4 py-2 text-sm font-medium leading-relaxed text-white shadow-md"
+            >
+              {{ msg.text }}
+            </div>
+            <div class="flex items-center gap-1 font-mono text-xs text-slate-500">
+              <span data-testid="user-msg-ts">{{ msg.ts }}</span>
+              <span class="material-symbols-outlined text-[12px] text-[#006398]" aria-hidden="true">
+                done_all
+              </span>
+            </div>
+          </div>
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-500 shadow-sm"
+            aria-hidden="true"
+          >
+            <span class="material-symbols-outlined text-[18px]">person</span>
+          </div>
         </div>
-        <div
-          v-else
-          data-testid="qa-conclusion"
-          class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 shadow-sm"
-        >
-          <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
-               排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
-          <span
-            v-if="i === messages.length - 1 && (streaming || typingActive)"
-            class="font-semibold text-slate-900"
-          >{{ typingShown }}</span>
-          <CitationMarkdown
-            v-else
-            :text="msg.text"
-            :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
-            @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
-          />
+
+        <!-- AI 消息（006 T014 对齐 ai/code.html：AI 头像 + 模型徽章头 +
+             深度溯源命中状态点 + 结论先行块） -->
+        <div v-else class="flex items-start gap-2 pr-2">
+          <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1E40AF] text-white shadow-md"
+            aria-hidden="true"
+          >
+            <span class="material-symbols-outlined text-[18px]">neurology</span>
+          </div>
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <!-- 模型徽章头 -->
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm font-bold text-[#1E40AF]">郑州政策研判模型</span>
+                <span class="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-xs text-[#1E40AF]">
+                  RAG 检索增强
+                </span>
+              </div>
+              <div
+                v-if="msg.refs.length > 0"
+                class="flex items-center gap-1 text-xs text-slate-500"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-[#00563A]" aria-hidden="true"></span>
+                <span data-testid="qa-hit-count">深度溯源命中 {{ msg.refs.length }} 项规程</span>
+              </div>
+            </div>
+            <div
+              data-testid="qa-conclusion"
+              class="rounded-xl rounded-tl-none bg-white p-4 shadow-md"
+            >
+              <!-- 结论先行 banner（设计图 Key Takeaways：lightbulb + label；
+                   空消息（degrade 等无生成内容场景）不显示） -->
+              <div
+                v-if="msg.text || (i === messages.length - 1 && (streaming || typingActive))"
+                class="mb-2 flex items-center gap-1.5"
+              >
+                <span class="material-symbols-outlined text-[18px] text-[#1E40AF]" aria-hidden="true">
+                  lightbulb
+                </span>
+                <span class="text-sm font-bold text-[#1E40AF]">核心结论先行</span>
+              </div>
+              <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
+                   排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
+              <span
+                v-if="i === messages.length - 1 && (streaming || typingActive)"
+                class="font-semibold text-slate-900"
+              >{{ typingShown }}</span>
+              <CitationMarkdown
+                v-else
+                :text="msg.text"
+                :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
+                @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
+              />
+            </div>
+          </div>
         </div>
       </template>
       <div
         v-if="messages.length === 0"
         data-testid="qa-conclusion"
-        class="rounded-r-lg border-l-4 border-l-blue-700 bg-white p-4 font-semibold text-slate-900 shadow-sm"
+        class="rounded-xl bg-white p-4 font-semibold text-slate-900 shadow-md"
       >
         <span class="font-normal text-slate-500">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>

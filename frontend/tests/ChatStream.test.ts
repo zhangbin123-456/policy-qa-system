@@ -81,7 +81,10 @@ describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
     const wrapper = mountWith([]);
     const conclusion = wrapper.find('[data-testid="qa-conclusion"]');
     expect(conclusion.exists()).toBe(true);
-    expect(conclusion.classes()).toContain("border-l-4");
+    // 006 T014：形态对齐 ai/code.html——蓝色左边线 → 白卡（banner 断言见
+    // 「对话流形态对齐」describe；本测试为空态场景）
+    expect(conclusion.classes()).not.toContain("border-l-4");
+    expect(conclusion.text()).toContain("输入问题开始查询");
     // T006：002 的引用来源占位块移除，引用清单归 003 侧栏（QaPage 组装）
     expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(false);
     const disclaimer = wrapper.find('[data-testid="qa-disclaimer"]');
@@ -518,5 +521,52 @@ describe("审查批 F", () => {
     await waitFor(() => (wrapper.emitted("answer-finalized")?.length ?? 0) === 2);
     await sleep(200);
     await sleep(200);
+  });
+});
+
+describe("006 T014 对话流形态对齐 ai/code.html", () => {
+  test("用户消息：person 头像 + 时间戳（HH:MM:SS）+ 双勾图标", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "测试问题");
+    // 时间戳格式 HH:MM:SS
+    expect(wrapper.find('[data-testid="user-msg-ts"]').text()).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+    // 头像图标（person）+ 双勾（done_all）
+    expect(wrapper.text()).toContain("person");
+    expect(wrapper.text()).toContain("done_all");
+  });
+
+  test("AI 消息：neurology 头像 + 模型徽章头（诚实口径无虚构版本号）+ 命中状态点", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "测试", clause: null, excerpt: null, validity_status: "现行有效", source_url: "", issuing_org: null, publish_date: null }] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.text().includes("深度溯源命中"));
+    expect(wrapper.text()).toContain("郑州政策研判模型");
+    expect(wrapper.text()).toContain("RAG 检索增强");
+    // 诚实口径：不显示设计图虚构版本号 v2.4
+    expect(wrapper.text()).not.toContain("v2.4");
+    expect(wrapper.text()).toContain("深度溯源命中 1 项规程");
+    // 结论先行 banner
+    expect(wrapper.text()).toContain("核心结论先行");
+  });
+
+  test("无引用命中 → 状态点不显示", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await sleep(30);
+    expect(wrapper.find('[data-testid="qa-hit-count"]').exists()).toBe(false);
   });
 });
