@@ -30,6 +30,17 @@ const visible = computed(() =>
     ? props.items
     : props.items.filter((q) => q.domain === active.value),
 );
+
+/** qtype 中文标签（题库类型 → 展示名；设计图「公积金 · 提取」同款「域 · 类型」） */
+const TYPE_LABEL: Record<string, string> = {
+  fact: "事实查询",
+  num: "数据核验",
+  cross: "跨文件对比",
+};
+
+function typeLabel(q: DemoQuestion): string {
+  return TYPE_LABEL[q.qtype] ?? "事实查询";
+}
 </script>
 
 <template>
@@ -63,21 +74,32 @@ const visible = computed(() =>
       </button>
     </div>
 
-    <!-- 题目网格 -->
-    <div class="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+    <!-- 题目网格（设计图 q-card：类别标签 + 编号 + 问题 + 副说明，p-4 大内距） -->
+    <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
       <button
         v-for="q in visible"
         :key="q.id"
         type="button"
         data-testid="question-item"
-        class="group rounded-lg border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
+        class="group flex flex-col justify-between rounded-xl bg-white p-4 text-left shadow-sm transition-all hover:shadow-md"
         @click="emit('question', q.question)"
       >
-        <span class="block text-sm font-medium text-slate-800 group-hover:text-[#1E40AF]">
-          {{ q.question }}
-        </span>
-        <span class="mt-1 block text-xs leading-relaxed text-slate-500">
-          {{ q.verdictNote }}
+        <span>
+          <span class="mb-2 flex items-center justify-between">
+            <span
+              data-testid="question-type-label"
+              class="rounded bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-[#1E40AF]"
+            >
+              {{ q.domain }} · {{ typeLabel(q) }}
+            </span>
+            <span class="font-mono text-xs text-slate-500">Q-{{ String(q.id).padStart(2, "0") }}</span>
+          </span>
+          <span class="block text-sm font-medium leading-snug text-slate-800 group-hover:text-[#1E40AF]">
+            {{ q.question }}
+          </span>
+          <span class="mt-1.5 block text-xs leading-relaxed text-slate-500">
+            {{ q.verdictNote }}
+          </span>
         </span>
       </button>
     </div>

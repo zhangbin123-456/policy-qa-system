@@ -147,20 +147,6 @@ function goSubcategory(word: string): void {
           公积金 / 医保 / 落户 · 官方条款精确溯源 · 时效状态严密审核
         </p>
 
-        <!-- 热搜快捷按钮（_1 四按钮 → 题库对应题，点击即问） -->
-        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <button
-            v-for="q in hotQuestions"
-            :key="q.id"
-            type="button"
-            data-testid="hero-hot-question"
-            class="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm text-slate-600 transition-colors hover:border-[#1E40AF] hover:text-[#1E40AF]"
-            @click="goQa(q.question)"
-          >
-            {{ q.question }}
-          </button>
-        </div>
-
         <!-- ② 大搜索框（T007 交互：提交跳 /qa?q=，空/纯符号提示） -->
         <form
           class="mt-6 flex w-full max-w-3xl items-center gap-2 rounded-md border border-slate-200 bg-white p-2 shadow-sm"
@@ -185,6 +171,24 @@ function goSubcategory(word: string): void {
           </button>
         </form>
         <p data-testid="search-hint" class="mt-2 h-5 text-sm text-[#ba1a1a]" role="alert">{{ searchHint }}</p>
+
+        <!-- 热搜快捷按钮（_1：搜索框下方，fire label + 底色 pill） -->
+        <div class="mt-1 flex max-w-3xl flex-wrap items-center justify-center gap-1.5 text-sm text-slate-500">
+          <span class="mr-1 flex items-center gap-1 font-medium">
+            <span class="material-symbols-outlined text-[16px] text-[#DC2626]" aria-hidden="true">local_fire_department</span>
+            市民高频热搜：
+          </span>
+          <button
+            v-for="q in hotQuestions"
+            :key="q.id"
+            type="button"
+            data-testid="hero-hot-question"
+            class="rounded-full bg-slate-200 px-3 py-1 font-mono text-xs text-slate-800 shadow-sm transition-colors hover:bg-slate-300"
+            @click="goQa(q.question)"
+          >
+            {{ q.question }}
+          </button>
+        </div>
       </section>
 
       <!-- ③ 三分类卡片（_1 标题「三大政务核心领域知识库」+ 副标） -->
@@ -201,6 +205,7 @@ function goSubcategory(word: string): void {
             :category="cat"
             @category="goCategory"
             @subcategory="goSubcategory"
+            @question="goQa"
           />
         </div>
       </section>

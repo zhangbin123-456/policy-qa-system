@@ -44,4 +44,15 @@ describe("QuestionGrid 20 题网格", () => {
     expect(emitted).toHaveLength(1);
     expect(emitted![0][0]).toBe(demoQuestions[0].question);
   });
+
+  test("006 验收反馈：每题带类别标签（域 · 类型）与编号", () => {
+    const w = mount(QuestionGrid, { props: { items: demoQuestions } });
+    const labels = w.findAll('[data-testid="question-type-label"]');
+    expect(labels).toHaveLength(20);
+    expect(labels[0].text()).toBe("公积金 · 事实查询");
+    // id 3 为 num 类 → 数据核验
+    expect(labels[2].text()).toBe("公积金 · 数据核验");
+    expect(w.text()).toContain("Q-01");
+    expect(w.text()).toContain("Q-19");
+  });
 });

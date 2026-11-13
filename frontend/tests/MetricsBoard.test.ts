@@ -55,4 +55,20 @@ describe("MetricsBoard 五指标看板", () => {
     expect(w.text()).not.toContain("Faithfulness");
     expect(w.text()).toContain("忠实度");
   });
+
+  test("006 验收反馈：每卡独立配色（失效过滤卡 error 红系）", () => {
+    const w = mount(MetricsBoard, { props: { items: metrics } });
+    const cards = w.findAll('[data-testid="metric-card"]');
+    // 失效过滤卡（第 4 张）底色 = error-container #FFDAD6
+    expect(cards[3].attributes("style")).toContain("#FFDAD6");
+    // 前两张数值色不同（蓝 vs 青蓝）
+    const v0 = w.findAll('[data-testid="metric-value"]')[0].attributes("style");
+    const v1 = w.findAll('[data-testid="metric-value"]')[1].attributes("style");
+    expect(v0).toContain("#1E40AF");
+    expect(v1).toContain("#006398");
+    expect(v0).not.toBe(v1);
+    // 失效过滤数值色 = error #DC2626
+    expect(w.findAll('[data-testid="metric-value"]')[3].attributes("style"))
+      .toContain("#DC2626");
+  });
 });
