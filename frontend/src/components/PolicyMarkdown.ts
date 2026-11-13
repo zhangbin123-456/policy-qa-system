@@ -29,6 +29,29 @@ export type PolicyBlock =
   | { type: "ul" | "ol"; items: string[] }
   | { type: "p"; text: string };
 
+/**
+ * 006 T012（FR-007）：正文条款大纲（TOC 数据源）。
+ * 复用 parsePolicyContent 产出：h2 章 → level 1 / h3 节 → level 2 /
+ * clause 条 → level 3；id 与正文渲染块的锚点 id 同源（toc-{块索引}）。
+ */
+export interface TocItem {
+  id: string;
+  level: 1 | 2 | 3;
+  label: string;
+}
+
+export function extractToc(md: string): TocItem[] {
+  const blocks = parsePolicyContent(md);
+  const toc: TocItem[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const b = blocks[i];
+    if (b.type === "h2") toc.push({ id: `toc-${i}`, level: 1, label: b.text });
+    else if (b.type === "h3") toc.push({ id: `toc-${i}`, level: 2, label: b.text });
+    else if (b.type === "clause") toc.push({ id: `toc-${i}`, level: 3, label: b.no });
+  }
+  return toc;
+}
+
 export function parsePolicyContent(md: string): PolicyBlock[] {
   const lines = md.split("\n");
   const blocks: PolicyBlock[] = [];
@@ -171,7 +194,7 @@ export default defineComponent({
   setup(props) {
     const blocks = computed(() => parsePolicyContent(props.text));
 
-    const renderBlock = (b: PolicyBlock): VNodeChild => {
+    const renderBlock = (b: PolicyBlock, idx: number): VNodeChild => {
       switch (b.type) {
         case "meta":
           return h("header", { class: "policy-meta mb-2" }, [
@@ -203,19 +226,19 @@ export default defineComponent({
         case "h2":
           return h(
             "h2",
-            { "data-testid": "policy-h2", class: "mb-1 mt-4 text-base font-bold text-slate-900" },
+            { id: `toc-${idx}`, "data-testid": "policy-h2", class: "mb-1 mt-4 text-base font-bold text-slate-900" },
             b.text,
           );
         case "h3":
           return h(
             "h3",
-            { "data-testid": "policy-h3", class: "mb-1 mt-3 text-[15px] font-bold text-slate-900" },
+            { id: `toc-${idx}`, "data-testid": "policy-h3", class: "mb-1 mt-3 text-[15px] font-bold text-slate-900" },
             b.text,
           );
         case "clause":
           return h(
             "p",
-            { class: "my-1 text-[14px] leading-relaxed text-slate-800" },
+            { id: `toc-${idx}`, class: "my-1 text-[14px] leading-relaxed text-slate-800" },
             [
               h("span", { "data-testid": "clause-no", class: MONO_BADGE }, b.no),
               h("span", " " + b.text),
@@ -239,6 +262,10 @@ export default defineComponent({
     };
 
     return () =>
-      h("div", { class: "policy-markdown text-sm text-slate-800" }, blocks.value.map(renderBlock));
+      h(
+        "div",
+        { class: "policy-markdown text-sm text-slate-800" },
+        blocks.value.map((b, i) => renderBlock(b, i)),
+      );
   },
 });
