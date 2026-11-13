@@ -39,9 +39,21 @@ describe("OfficialLinks 官方直达通道", () => {
     expect(w.text()).toContain("官方直达通道");
     expect(w.find('[data-testid="official-compliance"]').exists()).toBe(true);
     expect(w.text()).toContain("系统设计定位与法律说明");
-    expect(w.text()).toContain("不代表郑州市各级人民政府立场");
     // 诚实口径：不照抄设计图"高校研究团队"
     expect(w.text()).toContain("个人开发者构建");
     expect(w.text()).not.toContain("高校研究团队");
+  });
+
+  test("重要提醒块：白底区分 + 加粗前缀 + 法律效力声明", () => {
+    const w = mount(OfficialLinks, { props: { items: officialLinks } });
+    const notice = w.find('[data-testid="legal-notice"]');
+    expect(notice.exists()).toBe(true);
+    // 白底（与灰底卡区分）
+    expect(notice.classes()).toContain("bg-white");
+    expect(notice.text()).toContain("重要提醒");
+    expect(notice.text()).toContain("不具备行政公文法律效力");
+    expect(notice.text()).toContain("以窗口具体核验证明为准");
+    // 「重要提醒：」加粗
+    expect(notice.find("span").classes()).toContain("font-semibold");
   });
 });
