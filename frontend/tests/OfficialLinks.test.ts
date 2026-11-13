@@ -34,10 +34,14 @@ describe("OfficialLinks 官方直达通道", () => {
     expect(w.text()).toContain("0371-12329");
   });
 
-  test("标题对齐设计图 + 右侧合规说明卡存在", () => {
+  test("标题对齐设计图 + 右侧法律说明卡存在（系统设计定位口径）", () => {
     const w = mount(OfficialLinks, { props: { items: officialLinks } });
     expect(w.text()).toContain("官方直达通道");
     expect(w.find('[data-testid="official-compliance"]').exists()).toBe(true);
-    expect(w.text()).toContain("非官方");
+    expect(w.text()).toContain("系统设计定位与法律说明");
+    expect(w.text()).toContain("不代表郑州市各级人民政府立场");
+    // 诚实口径：不照抄设计图"高校研究团队"
+    expect(w.text()).toContain("个人开发者构建");
+    expect(w.text()).not.toContain("高校研究团队");
   });
 });

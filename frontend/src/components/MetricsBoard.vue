@@ -28,10 +28,8 @@ const TECH_LABEL: Record<string, string> = {
  * - 检索命中率 → primary #1E40AF（蓝）
  * - 引用命中率 → secondary #006398（青蓝）
  * - 回答准确率 → on-surface #1E293B 数值 + tertiary-container #00563A 条（深绿）
- * - 失效过滤 → error 系：数值/条 #DC2626 + 卡底 error-container #FFDAD6
- *   （设计图 Metric 4 同款红系，语义吻合：拦截率）；
- *   卡内文字/标签用 on-error-container #93000A + Slate-700（#FFDAD6 底上
- *   slate-500 仅 4.0:1 不达 WCAG AA，a11y 实测修正）
+ * - 失效过滤 → 用户验收反馈（2026-11-13）：不用红色、不与他卡重复 →
+ *   亮天蓝 #0284C7（sky，白名单内）+ 普通卡底（原设计图 error 红系经用户否决）
  * - 忠实度 → on-surface 数值 + secondary-fixed #93CCFF 条（浅蓝）
  */
 const CARD_COLORS: Record<
@@ -41,7 +39,7 @@ const CARD_COLORS: Record<
   hit5: { value: "#1E40AF", bar: "#1E40AF", bg: "#F8FAFC", text: "#64748B", tech: "#1E40AF" },
   cite_hit: { value: "#006398", bar: "#006398", bg: "#F8FAFC", text: "#64748B", tech: "#006398" },
   accuracy: { value: "#1E293B", bar: "#00563A", bg: "#F8FAFC", text: "#64748B", tech: "#1E293B" },
-  expiry_filter: { value: "#DC2626", bar: "#DC2626", bg: "#FFDAD6", text: "#334155", tech: "#93000A" },
+  expiry_filter: { value: "#0284C7", bar: "#0284C7", bg: "#F8FAFC", text: "#64748B", tech: "#334155" },
   faithfulness: { value: "#1E293B", bar: "#93CCFF", bg: "#F8FAFC", text: "#64748B", tech: "#1E293B" },
 };
 

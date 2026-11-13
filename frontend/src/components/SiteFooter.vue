@@ -52,7 +52,7 @@ import { officialLinks } from "../config/official-links";
             rel="noreferrer"
             target="_blank"
           >
-            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_new</span>
+            <span class="material-symbols-outlined text-[12px]" aria-hidden="true">open_in_new</span>
             {{ item.name }}
           </a>
         </div>

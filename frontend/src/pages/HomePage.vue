@@ -29,8 +29,8 @@ import { fetchTimed } from "../lib/fetch-timeout";
 import { isValidQuestion } from "../lib/question";
 import { navigate, linkNavigate } from "../router";
 
-/** 006 T010：hero 热搜快捷按钮组（设计图 _1 4 按钮 → 题库对应题） */
-const hotQuestions = demoQuestions.filter((q) => [2, 4, 8, 14].includes(q.id));
+/** 006 T010：hero 热搜快捷按钮组（用户验收反馈：仅 3 条，三域各 1） */
+const hotQuestions = demoQuestions.filter((q) => [2, 8, 14].includes(q.id));
 
 const lastUpdated = ref("");
 /** 四轮 #14：收录数用现行口径（meta.current_total；2026-11-09 用户裁决，

@@ -56,19 +56,21 @@ describe("MetricsBoard 五指标看板", () => {
     expect(w.text()).toContain("忠实度");
   });
 
-  test("006 验收反馈：每卡独立配色（失效过滤卡 error 红系）", () => {
+  test("006 验收反馈：每卡独立配色（失效过滤卡亮天蓝，用户否决红系）", () => {
     const w = mount(MetricsBoard, { props: { items: metrics } });
     const cards = w.findAll('[data-testid="metric-card"]');
-    // 失效过滤卡（第 4 张）底色 = error-container #FFDAD6
-    expect(cards[3].attributes("style")).toContain("#FFDAD6");
+    // 失效过滤卡（第 4 张）底色 = 普通卡底（用户否决 error 红系）
+    expect(cards[3].attributes("style")).toContain("#F8FAFC");
+    expect(cards[3].attributes("style")).not.toContain("#FFDAD6");
     // 前两张数值色不同（蓝 vs 青蓝）
     const v0 = w.findAll('[data-testid="metric-value"]')[0].attributes("style");
     const v1 = w.findAll('[data-testid="metric-value"]')[1].attributes("style");
     expect(v0).toContain("#1E40AF");
     expect(v1).toContain("#006398");
     expect(v0).not.toBe(v1);
-    // 失效过滤数值色 = error #DC2626
-    expect(w.findAll('[data-testid="metric-value"]')[3].attributes("style"))
-      .toContain("#DC2626");
+    // 失效过滤数值色 = 亮天蓝 #0284C7（非红非重复）
+    const v3 = w.findAll('[data-testid="metric-value"]')[3].attributes("style");
+    expect(v3).toContain("#0284C7");
+    expect(v3).not.toContain("#DC2626");
   });
 });

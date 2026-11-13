@@ -66,7 +66,8 @@ const HOTLINES = "郑州市政务服务便民热线：0371-12345 · 住房公积
         </div>
       </div>
 
-      <!-- 右卡（1/3）：合规说明 -->
+      <!-- 右卡（1/3）：系统设计定位与法律说明（设计图 _1 同款文案；
+           诚实口径："高校研究团队"不照抄——本项目为个人开发者构建） -->
       <div
         data-testid="official-compliance"
         class="flex flex-col justify-between rounded-xl bg-slate-50 p-6 shadow-sm"
@@ -76,10 +77,16 @@ const HOTLINES = "郑州市政务服务便民热线：0371-12345 · 住房公积
             <span class="material-symbols-outlined text-[20px] text-[#1E40AF]" aria-hidden="true">
               verified_user
             </span>
-            <h3 class="text-base font-semibold text-slate-900">免责合规特别说明</h3>
+            <h3 class="text-base font-semibold text-slate-900">系统设计定位与法律说明</h3>
           </div>
           <p class="text-sm leading-relaxed text-slate-600">
-            本平台系非官方学术与求职研发项目，数据供参考检索；具体经办请以郑州市行政机构正式发布与窗口核验为准。
+            本系统由个人开发者构建，旨在探索基于大语言模型与知识图谱的本地政务法规
+            语义精确检索与时效性防伪治理。
+          </p>
+          <p class="mt-2 text-sm leading-relaxed text-slate-600">
+            本系统基于检索增强生成（RAG）范式，收录郑州市住房公积金管理中心、
+            郑州市医疗保障局、郑州市公安局公开行政规章与官方问答，为学术探索与
+            个人求职工程演示作品，不代表郑州市各级人民政府立场。
           </p>
         </div>
         <p class="mt-4 font-mono text-xs text-slate-500">数据校验基准日：2026-11-11</p>
