@@ -44,9 +44,9 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     // ③ 三分类卡片
     const cards = w.findAll('[data-testid="category-card"]');
     expect(cards.length).toBe(3);
-    // ④ 高频问题区（12 条）
-    const faq = w.findAll('[data-testid="faq-item"]');
-    expect(faq.length).toBe(12);
+    // ④ 高频问题区（006 T009：12 条 FaqList → 20 题 QuestionGrid，设计内变更）
+    const faq = w.findAll('[data-testid="question-item"]');
+    expect(faq.length).toBe(20);
     // ⑤ 政策库入口
     const libLink = w.find('[data-testid="library-entry"]');
     expect(libLink.exists()).toBe(true);
@@ -114,7 +114,7 @@ describe("数据更新日期（FR-007 消费骨架，T010 细化）", () => {
     await flushPromises();
     expect(w.find('[data-testid="last-updated"]').text()).toContain("暂无数据");
     expect(w.findAll('[data-testid="category-card"]').length).toBe(3);
-    expect(w.findAll('[data-testid="faq-item"]').length).toBe(12);
+    expect(w.findAll('[data-testid="question-item"]').length).toBe(20);
   });
 });
 
@@ -168,7 +168,7 @@ describe("US2/US3 跳转（页面级组件直接 navigate，T007/T008/T009 验�
     installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
-    await w.findAll('[data-testid="faq-item"]')[1].trigger("click");
+    await w.findAll('[data-testid="question-item"]')[1].trigger("click");
     expect(window.location.pathname).toBe("/qa");
     expect(decodeURIComponent(window.location.search.slice(3))).toBe("离职后公积金怎么提取？");
   });

@@ -16,8 +16,9 @@
 import { onMounted, ref } from "vue";
 import CategoryCard from "../components/CategoryCard.vue";
 import DisclaimerBar from "../components/DisclaimerBar.vue";
-import FaqList from "../components/FaqList.vue";
+import QuestionGrid from "../components/QuestionGrid.vue";
 import { homeConfig } from "../config/home-config";
+import { demoQuestions } from "../config/demo-questions";
 import { fetchTimed } from "../lib/fetch-timeout";
 import { isValidQuestion } from "../lib/question";
 import { navigate, linkNavigate } from "../router";
@@ -182,7 +183,7 @@ function goSubcategory(word: string): void {
         <h2 id="faq-title" class="text-xl font-semibold text-slate-900">高频问题</h2>
         <p class="mt-1 text-sm text-slate-500">点击即问，直达官方依据答案</p>
         <div class="mt-4">
-          <FaqList :items="homeConfig.faq" @question="goQa" />
+          <QuestionGrid :items="demoQuestions" @question="goQa" />
         </div>
       </section>
     </main>
