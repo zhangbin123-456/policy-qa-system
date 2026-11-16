@@ -706,7 +706,7 @@ describe("ChatStream 007 对话流增强", () => {
     expect(wrapper.find('[data-testid="qa-typing-cursor"]').exists()).toBe(false);
   });
 
-  test("每条 AI 回复内嵌非官方声明小条（SITE_DISCLAIMER 文案）", async () => {
+  test("每条 AI 回复内嵌非官方声明小条（设计图完整文案：检索生成+行政裁量声明+经办核验）", async () => {
     const wrapper = mountWith([
       { type: "start", session_id: "s" },
       { type: "delta", text: "答案 [1]" },
@@ -716,7 +716,29 @@ describe("ChatStream 007 对话流增强", () => {
     await ask(wrapper, "问题");
     await waitFor(() => wrapper.findAll('[data-testid="qa-msg-disclaimer"]').length > 0);
     const items = wrapper.findAll('[data-testid="qa-msg-disclaimer"]');
-    expect(items[0].text()).toContain("本回答基于郑州市现行公开规范性文件生成");
+    expect(items[0].text()).toContain("非官方声明：回答基于官方公开规范性文件检索生成");
+    expect(items[0].text()).toContain("不作为行政裁量法定要件");
+    expect(items[0].text()).toContain("窗口核验结果为准");
+  });
+
+  test("顺序：官方入口按钮位于内嵌声明上方（设计图：正文→按钮→声明）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "测试文件", clause: null, excerpt: null, validity_status: "现行有效", source_url: "https://example.com", issuing_org: null, publish_date: null }], domains: ["公积金"] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-official-entry"]').exists());
+    // 声明小条渲染需打字机排空回写 msg.text（最终态，LEARNINGS 003 poll-retry）
+    await waitFor(() => wrapper.find('[data-testid="qa-msg-disclaimer"]').exists());
+    const aiBlock = wrapper.find('[data-testid="qa-ai-block"]');
+    const html = aiBlock.html();
+    const entryPos = html.indexOf('data-testid="qa-official-entry"');
+    const disclaimPos = html.indexOf('data-testid="qa-msg-disclaimer"');
+    expect(entryPos).toBeGreaterThan(-1);
+    expect(disclaimPos).toBeGreaterThan(-1);
+    expect(entryPos).toBeLessThan(disclaimPos);
   });
 
   test("空态/生成中不渲染内嵌声明（无回复内容无可声明对象）", async () => {
@@ -766,6 +788,31 @@ describe("ChatStream 007 反馈栏与官方入口", () => {
     expect(helpful.classes().join(" ")).toContain("text-emerald-600");
     await wrapper.find('[data-testid="qa-feedback-inaccurate"]').trigger("click");
     expect(extraFetch).toBe(before); // 无新请求（clarify Q2 本地反馈）
+  });
+
+  test("反馈按钮互斥：有帮助与有出入不能同时高亮（审核反馈 2026-11-16）", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ])));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-feedback"]').exists());
+    const helpful = wrapper.find('[data-testid="qa-feedback-helpful"]');
+    const inaccurate = wrapper.find('[data-testid="qa-feedback-inaccurate"]');
+    // 先点有帮助
+    await helpful.trigger("click");
+    expect(helpful.classes().join(" ")).toContain("text-emerald-600");
+    expect(inaccurate.classes().join(" ")).not.toContain("text-red-600");
+    // 再点有出入 → 有帮助熄灭、有出入点亮
+    await inaccurate.trigger("click");
+    expect(helpful.classes().join(" ")).not.toContain("text-emerald-600");
+    expect(inaccurate.classes().join(" ")).toContain("text-red-600");
+    // 再点有出入 → 熄灭（toggle 自身）
+    await inaccurate.trigger("click");
+    expect(inaccurate.classes().join(" ")).not.toContain("text-red-600");
   });
 
   test("官方入口：按 citations domains 映射机构（公积金→公积金中心+市政府）", async () => {
@@ -894,5 +941,14 @@ describe("ChatStream 007 输入区升级", () => {
     expect(btn.text()).toContain("提问");
     expect(btn.text()).toContain("send");
     expect(btn.text()).not.toContain("发送");
+  });
+
+  test("提问框粘性定位（设计图 sticky bottom）+ 输入区内层灰底", () => {
+    const wrapper = mountWith([]);
+    const box = wrapper.find('[data-testid="qa-input-box"]');
+    expect(box.classes().join(" ")).toContain("sticky");
+    expect(box.classes().join(" ")).toContain("bottom-4");
+    const inner = wrapper.find('[data-testid="qa-input-inner"]');
+    expect(inner.classes().join(" ")).toContain("bg-slate-50");
   });
 });
