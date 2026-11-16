@@ -19,6 +19,7 @@ import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import CitationMarkdown from "./CitationMarkdown";
 import { checkCitations, extractMarks, type CitationRef } from "../lib/citation-guard";
 import { officialLinks, type OfficialLink } from "../config/official-links";
+import { demoQuestions } from "../config/demo-questions";
 import {
   injectionMode,
   isInjectionEnabled,
@@ -122,6 +123,16 @@ async function copyText(text: string): Promise<void> {
 
 const TICK_MS = 15;
 const MAX_CHARS = 200;
+
+/** 007 T014：猜你想问=首页热搜三题（demo-questions id 2/8/14，三域各一；
+ *  预审表 R20 用户裁决） */
+const QUICK_QUESTION_IDS = [2, 8, 14];
+const quickQuestions = demoQuestions.filter((q) => QUICK_QUESTION_IDS.includes(q.id));
+
+/** 007 T014：chip 点击填入输入框（不自动提交，设计图行为） */
+function fillInput(q: string): void {
+  input.value = q;
+}
 
 /** 006 T014：消息时间戳 HH:MM:SS（设计图对话流同款；本地时区） */
 function nowHms(): string {
@@ -676,29 +687,58 @@ async function send(): Promise<void> {
       </div>
     </div>
 
-    <!-- 输入区（DESIGN.md §Buttons：Primary 实心无光效；_3 样本：search_spark + arrow_forward） -->
-    <div class="flex items-center gap-2 rounded-xl bg-white p-1.5 shadow-sm">
-      <span class="material-symbols-outlined ml-2 text-[20px] text-slate-400">search_spark</span>
-      <input
-        v-model="input"
-        data-testid="qa-input"
-        class="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
-        type="text"
-        :maxlength="MAX_CHARS"
-        placeholder="例：租房提取公积金需要什么材料"
-        :disabled="streaming"
-        @keyup.enter="send"
-      />
-      <button
-        data-testid="qa-send"
-        type="button"
-        class="flex items-center gap-1 rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-        :disabled="streaming"
-        @click="send"
-      >
-        <span>发送</span>
-        <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-      </button>
+    <!-- 输入区（007 T014 对齐设计图：猜你想问 chips + 多行 textarea +
+         字数计数 + 提问按钮；DESIGN.md §Buttons：Primary 实心无光效） -->
+    <div class="rounded-xl bg-white p-2 shadow-sm">
+      <!-- 猜你想问（FR-018：首页热搜三题；点击填入不提交） -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <span class="flex shrink-0 items-center gap-0.5 font-mono text-xs text-slate-500">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">auto_awesome</span>
+          猜你想问:
+        </span>
+        <button
+          v-for="q in quickQuestions"
+          :key="q.id"
+          data-testid="qa-quick-chip"
+          type="button"
+          class="shrink-0 rounded bg-slate-100 px-2.5 py-1 text-xs text-slate-600 transition-colors hover:bg-slate-200"
+          :disabled="streaming"
+          @click="fillInput(q.question)"
+        >
+          {{ q.question }}
+        </button>
+      </div>
+      <!-- 多行输入（FR-019：Shift+Enter 换行、Enter 发送） -->
+      <div class="flex items-start gap-2">
+        <span class="material-symbols-outlined ml-1 mt-1 text-[20px] text-slate-400" aria-hidden="true">
+          search_spark
+        </span>
+        <textarea
+          v-model="input"
+          data-testid="qa-input"
+          class="min-h-[3.5rem] w-full resize-none bg-transparent px-2 py-1 text-sm leading-relaxed text-slate-900 outline-none placeholder:text-slate-400"
+          rows="3"
+          :maxlength="MAX_CHARS"
+          placeholder="例：租房提取公积金需要什么材料"
+          :disabled="streaming"
+          @keydown.enter.exact.prevent="send"
+        ></textarea>
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <span data-testid="qa-char-count" class="font-mono text-xs text-slate-400">
+          {{ input.length }} / {{ MAX_CHARS }} 字 · Shift+Enter 换行 · Enter 发送
+        </span>
+        <button
+          data-testid="qa-send"
+          type="button"
+          class="flex items-center gap-1 rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          :disabled="streaming"
+          @click="send"
+        >
+          <span>提问</span>
+          <span class="material-symbols-outlined text-[16px]">send</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>

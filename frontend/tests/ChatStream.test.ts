@@ -829,3 +829,70 @@ describe("ChatStream 007 反馈栏与官方入口", () => {
     Object.defineProperty(navigator, "clipboard", { value: nav.clipboard, configurable: true });
   });
 });
+
+// ---- 007 T014 输入区升级（FR-018/019） ----
+
+describe("ChatStream 007 输入区升级", () => {
+  test("猜你想问 3 chips 渲染（首页热搜三域各一），点击填入不提交", async () => {
+    let fetchCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      fetchCalls++;
+      return sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答案" },
+        { type: "citations", refs: [] },
+        { type: "done", latency_ms: 1 },
+      ]);
+    }));
+    const wrapper = mount(ChatStream);
+    const chips = wrapper.findAll('[data-testid="qa-quick-chip"]');
+    expect(chips).toHaveLength(3);
+    const texts = chips.map((c) => c.text().trim());
+    // 首页热搜三题（demo-questions id 2/8/14，三域各一）
+    expect(texts).toContain("离职后公积金怎么提取？");
+    expect(texts).toContain("门诊看病医保能报销吗，比例多少？");
+    expect(texts).toContain("人才落户郑州需要什么条件？");
+    // 点击填入输入框但不提交
+    await chips[0].trigger("click");
+    const input = wrapper.find('[data-testid="qa-input"]');
+    expect((input.element as HTMLTextAreaElement).value).toBe("离职后公积金怎么提取？");
+    await flushPromises();
+    expect(fetchCalls).toBe(0); // 未自动提交（FR-018）
+  });
+
+  test("字数计数实时显示 N / 200 字", async () => {
+    const wrapper = mountWith([]);
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("租房提取");
+    expect(wrapper.find('[data-testid="qa-char-count"]').text()).toContain("4 / 200 字");
+    await input.setValue("问".repeat(200));
+    expect(wrapper.find('[data-testid="qa-char-count"]').text()).toContain("200 / 200 字");
+  });
+
+  test("Enter 发送（无修饰键）；Shift+Enter 不发送（换行）", async () => {
+    const fetchMock = vi.fn(async () => sse([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]));
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(ChatStream);
+    const input = wrapper.find('[data-testid="qa-input"]');
+    await input.setValue("多行问题");
+    await input.trigger("keydown", { key: "Enter", shiftKey: true });
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled(); // Shift+Enter 不发送
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // Enter 发送
+  });
+
+  test("提交按钮文案「提问」+ send 图标（设计图形态）", () => {
+    const wrapper = mountWith([]);
+    const btn = wrapper.find('[data-testid="qa-send"]');
+    expect(btn.text()).toContain("提问");
+    expect(btn.text()).toContain("send");
+    expect(btn.text()).not.toContain("发送");
+  });
+});
