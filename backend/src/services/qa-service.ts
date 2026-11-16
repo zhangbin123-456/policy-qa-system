@@ -48,10 +48,21 @@ export interface CitationRef {
   publish_date: string | null;
 }
 
+/** 007 契约 v1.6：temporal_guard 载荷条目——进生成上下文的废止/已修订文件
+ *  （clarify Q1；字段全部来自检索结果真实数据，MUST NOT 推算） */
+export interface TemporalGuardEntry {
+  doc_no: string;
+  title: string;
+  status: string;
+  repeal_date: string | null;
+  supersedes: { doc_no: string; title: string } | null;
+}
+
 export type QaEvent =
   | { type: "start"; session_id: string }
   | { type: "delta"; text: string }
-  | { type: "citations"; refs: CitationRef[] }
+  | { type: "citations"; refs: CitationRef[]; domains: string[] }
+  | { type: "temporal_guard"; expired: TemporalGuardEntry[] }
   | { type: "disclaimer"; text: string }
   | { type: "done"; latency_ms: number }
   | { type: "degrade"; message: string; cards: PolicyValidityCard[] }
@@ -286,6 +297,7 @@ export class QaService {
     }
 
     // 4) citations 聚合单次（跨域 n 全局连续；单域等价原行为）
+    // 007 契约 v1.6：domains=该轮业务域（前端按域官方入口，research R2）
     if (allHits.length > 0) {
       yield {
         type: "citations",
@@ -300,6 +312,7 @@ export class QaService {
           issuing_org: h.issuing_org,
           publish_date: h.publish_date,
         })),
+        domains: cls.domains,
       };
       const guard = checkCitations(answers.join("\n"));
       if (!guard.ok) {
@@ -311,6 +324,21 @@ export class QaService {
       if (allHits.some((h) => h.needs_disclaimer)) {
         yield { type: "disclaimer", text: DISCLAIMER_UNCONFIRMED };
       }
+    }
+
+    // 4b) 007 契约 v1.6：temporal_guard——进生成上下文的废止/已修订文件
+    // （clarify Q1 触发范围；expired 非空才发射，位于 citations 后 done 前）
+    const expired: TemporalGuardEntry[] = allHits
+      .filter((h) => h.status === "已废止" || h.status === "已修订")
+      .map((h) => ({
+        doc_no: h.doc_no,
+        title: h.title,
+        status: h.status,
+        repeal_date: h.repeal_date,
+        supersedes: h.supersedes,
+      }));
+    if (expired.length > 0) {
+      yield { type: "temporal_guard", expired };
     }
 
     // 5) 会话写入（FR-004：一问一答算一轮；跨域答案拼接为一轮）
