@@ -3,7 +3,7 @@
  *
  * 导航文案跟随 HomePage 既有裁决口径（LEARNINGS 006：D9 文案「AI 政策问答」→
  * 「智能政策问答」，git log -S 裁决记录）；「AI 政策问答」不得回写。
- * 域切换：点击跳 /policies?domain=<域>（004 契约既有参数；政策库筛选联动）。
+ * 域切换：点击跳 /policies?category=<域>（004 契约既有参数；政策库筛选联动）。
  * 副标：PRD 口径「公积金 / 医保 / 落户政策问答」（gap-analysis 预审表 R33，
  * 设计图含「社保」「户籍」超 MVP 范围不采用）。
  */
@@ -28,7 +28,7 @@ export const qaNavItems: readonly QaNavItem[] = [
   { label: "政策库", path: "/policies" },
 ];
 
-/** 域切换三项（跳 /policies?domain=） */
+/** 域切换三项（跳 /policies?category=） */
 export const qaDomainItems: readonly QaDomainItem[] = [
   { label: "公积金", domain: "公积金" },
   { label: "医保", domain: "医保" },

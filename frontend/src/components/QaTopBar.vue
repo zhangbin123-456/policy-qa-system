@@ -9,7 +9,7 @@
  *   （更新日期=site-footer.baselineDate 日期部分、已收录=total prop 真实计数）
  * - 品牌区：gavel 方块 + 名称 + 「非官方 · 毕业与求职项目」徽章 + PRD 副标
  * - 导航三项：当前页高亮（aria-current）
- * - 域切换：跳 /policies?domain=（004 契约既有参数，政策库筛选联动）
+ * - 域切换：跳 /policies?category=（004 契约既有参数，政策库筛选联动）
  * - 头像：纯 person 图标（无登录语义，预审表 R10）
  * 无明暗切换（宪法 D6 仅亮色）、无 GitHub（对齐 footer 开源不可点决议，R9）。
  */
@@ -104,9 +104,9 @@ const updatedAt = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baseline
             v-for="d in qaDomainItems"
             :key="d.domain"
             data-testid="qa-topbar-domain"
-            :href="`/policies?domain=${encodeURIComponent(d.domain)}`"
+            :href="`/policies?category=${encodeURIComponent(d.domain)}`"
             class="rounded px-2 py-1 text-xs text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
-            @click="linkNavigate($event, `/policies?domain=${encodeURIComponent(d.domain)}`)"
+            @click="linkNavigate($event, `/policies?category=${encodeURIComponent(d.domain)}`)"
           >{{ d.label }}</a>
         </div>
 

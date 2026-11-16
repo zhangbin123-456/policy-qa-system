@@ -44,13 +44,13 @@ describe("QaTopBar 问答页顶栏", () => {
     );
   });
 
-  test("域切换三项：href 为 /policies?domain=<域>（004 既有参数）", () => {
+  test("域切换三项：href 为 /policies?category=<域>（004 既有参数）", () => {
     const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128 } });
     const items = w.findAll('[data-testid="qa-topbar-domain"]');
     expect(items).toHaveLength(qaDomainItems.length);
     for (const [i, item] of items.entries()) {
       const href = item.attributes("href");
-      expect(href).toBe("/policies?domain=" + encodeURIComponent(qaDomainItems[i].domain));
+      expect(href).toBe("/policies?category=" + encodeURIComponent(qaDomainItems[i].domain));
     }
   });
 
