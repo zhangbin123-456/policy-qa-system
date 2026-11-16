@@ -115,7 +115,7 @@ function goSubcategory(word: string): void {
           <div class="flex flex-col">
             <span class="flex items-center gap-2">
               <span class="text-base font-semibold tracking-tight text-[#1E40AF]">郑州政策问答</span>
-              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 毕业与求职项目</span>
+              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 学术研究项目</span>
             </span>
             <span class="hidden text-xs text-slate-500 sm:inline">公积金 · 医保 · 落户政策，官方原文溯源与时效核验</span>
           </div>

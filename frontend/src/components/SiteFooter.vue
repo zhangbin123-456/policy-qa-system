@@ -24,7 +24,7 @@ import { officialLinks } from "../config/official-links";
           </div>
           <p class="max-w-lg text-sm leading-relaxed text-slate-500">
             本系统基于检索增强生成（RAG）范式，收录郑州市住房公积金管理中心、郑州市医疗保障局、
-            郑州市公安局公开行政规章与官方问答。为高校科研成果及个人求职工程演示作品，
+            郑州市公安局公开行政规章与官方问答。为个人科研成果演示作品，
             不代表郑州市各级人民政府立场。
           </p>
           <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -52,7 +52,7 @@ import { officialLinks } from "../config/official-links";
             rel="noreferrer"
             target="_blank"
           >
-            <span class="material-symbols-outlined text-[12px]" aria-hidden="true">open_in_new</span>
+            <span class="material-symbols-outlined text-[12px] share-icon" aria-hidden="true">open_in_new</span>
             {{ item.name }}
           </a>
         </div>
@@ -86,3 +86,9 @@ import { officialLinks } from "../config/official-links";
     </div>
   </footer>
 </template>
+
+<style lang="css" scoped>
+.share-icon {
+  font-size: 18px;
+}
+</style>

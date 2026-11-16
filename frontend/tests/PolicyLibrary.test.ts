@@ -118,7 +118,7 @@ describe("PolicyLibrary 政策库页", () => {
   test("渲染非官方产品声明（FR-008）", async () => {
     const w = await mountPage();
     expect(w.text()).toContain("非官方声明");
-    expect(w.text()).toContain("学术与求职研发项目");
+    expect(w.text()).toContain("学术研究项目");
   });
 
   test("渲染分类筛选 chips（三域 + 全部）", async () => {

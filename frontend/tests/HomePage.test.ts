@@ -36,7 +36,7 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     const banner = w.find('[data-testid="disclaimer-banner"]');
     expect(banner.exists()).toBe(true);
     expect(banner.text()).toContain("非官方声明");
-    expect(banner.text()).toContain("学术与求职研发项目");
+    expect(banner.text()).toContain("学术研究项目");
     // ② 大搜索框（占位文案来自配置）
     const input = w.find('[data-testid="home-search-input"]');
     expect(input.exists()).toBe(true);

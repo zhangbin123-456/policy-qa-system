@@ -186,6 +186,6 @@ describe("T013 全场景回归补充：阅读页非官方声明（FR-008 全站�
   test("阅读页可见非官方产品声明", async () => {
     const w = await mountReader("/policies/" + encodeURIComponent("郑公积金〔2023〕3号"));
     expect(w.text()).toContain("非官方声明");
-    expect(w.text()).toContain("学术与求职研发项目");
+    expect(w.text()).toContain("学术研究项目");
   });
 });

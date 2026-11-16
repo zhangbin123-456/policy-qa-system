@@ -178,7 +178,7 @@ function onTocLocate(id: string): void {
         </section>
 
         <!-- 006 T013：正文 + 右侧 TOC 双列（设计图 _3「正文条款大纲」形态） -->
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_230px]">
+        <div class="grid grid-cols-1 gap-4">
           <div class="min-w-0">
             <!-- 全文 / 图片附件降级（FR-007：无解析文本硬展示） -->
             <section

@@ -78,7 +78,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
       </p>
     </header>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 chat-area">
       <!-- 主区：对话流（_3 主区布局） -->
       <main class="lg:col-span-8">
         <ChatStream
@@ -116,3 +116,9 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
     </div>
   </div>
 </template>
+
+<style lang="css" scoped>
+.chat-area {
+  min-height: calc(100vh - 442px);
+}
+</style>
