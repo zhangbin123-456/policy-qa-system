@@ -2,17 +2,25 @@
 /**
  * CitationEntry：单引用条目卡片（T003，FR-001/005/006）。
  *
- * 自绘特色组件（宪法 D8）。结构对照 DESIGN.md §CitationDrawer + 样本 ai/code.html
- * citation-card：序号徽章 + 文号（D7 等宽）→ 标题 → 条款定位条 → excerpt 高亮
+ * 结构对照 DESIGN.md §CitationDrawer + 样本 ai/code.html citation-card：
+ * 序号徽章 + 文号（D7 等宽）→ 标题 → 条款定位条 → excerpt 高亮
  * （light yellow/amber，§CitationDrawer「exact clause highlighted in light
  * yellow/amber」）→ 官方链接/链接不可用态。
+ * 007 T008 升级（FR-007/008/009）：头部「政策原件条款」标签徽章、
+ * 「权威法规原文节录」标签、「官方规章数据库核验无误」行
+ * （guard_ok=true 才显示——citation-guard 无警示时由 CitationSidebar 传 true；
+ *  有警示 MUST NOT 显示）、链接文案「查阅官方印发红头文件」。
  * 时效角标复用 ValidityBadge（001 契约 §5 文案与语义）。
  */
 import { computed, ref, watch } from "vue";
 import ValidityBadge from "./ValidityBadge.vue";
 import type { CitationRef } from "../lib/citation-guard";
 
-const props = defineProps<{ entry: CitationRef }>();
+const props = defineProps<{
+  entry: CitationRef;
+  /** 007 T008：引用校验无异常（guard 无警示）才渲染核验行 */
+  guard_ok?: boolean;
+}>();
 
 // ---- excerpt 折叠：阈值前后各约 100 字（spec Edge Cases；可展开） ----
 const COLLAPSE_FRONT = 100;
@@ -44,7 +52,7 @@ const displayText = computed(() => {
     data-testid="citation-entry"
     class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
   >
-    <!-- 头部：序号徽章 + 文号（等宽） + 时效角标 -->
+    <!-- 头部：序号徽章 + 文号（等宽） + 「政策原件条款」标签 + 时效角标 -->
     <div class="flex items-start justify-between gap-2">
       <div class="flex items-center gap-1.5">
         <span
@@ -52,6 +60,12 @@ const displayText = computed(() => {
           class="inline-flex h-5 w-5 items-center justify-center rounded bg-blue-800 font-mono text-xs font-bold text-white"
         >
           {{ entry.n }}
+        </span>
+        <span
+          data-testid="citation-clause-badge"
+          class="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-blue-800"
+        >
+          政策原件条款
         </span>
         <span class="font-mono text-xs text-slate-500">{{ entry.policy_doc_no }}</span>
       </div>
@@ -84,8 +98,14 @@ const displayText = computed(() => {
       <span class="font-mono font-medium">{{ entry.clause }}</span>
     </div>
 
-    <!-- 原文节录（命中高亮：amber 浅黄，§CitationDrawer） -->
+    <!-- 原文节录（命中高亮：amber 浅黄，§CitationDrawer；007 加「权威法规原文节录」标签） -->
     <div v-if="excerptText" class="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
+      <p
+        data-testid="citation-excerpt-label"
+        class="mb-1 text-xs font-semibold text-blue-800"
+      >
+        权威法规原文节录：
+      </p>
       <p
         data-testid="citation-excerpt"
         class="font-mono text-[13px] leading-relaxed text-slate-700"
@@ -104,7 +124,19 @@ const displayText = computed(() => {
     </div>
 
     <!-- 官方链接 / 链接不可用（FR-005：降级保原文可见，本框不依赖链接） -->
-    <div class="mt-2 flex items-center justify-end">
+    <div class="mt-2 flex items-center justify-between">
+      <!-- 007 T008：引用校验无异常才显示（FR-008） -->
+      <span
+        v-if="props.guard_ok"
+        data-testid="citation-verified"
+        class="inline-flex items-center gap-1 text-xs text-slate-500"
+      >
+        <span class="material-symbols-outlined text-[15px] text-[#00563A]" aria-hidden="true">
+          verified
+        </span>
+        官方规章数据库核验无误
+      </span>
+      <span v-else aria-hidden="true"></span>
       <a
         v-if="entry.source_url"
         data-testid="citation-entry-link"
@@ -113,7 +145,7 @@ const displayText = computed(() => {
         rel="noopener"
         class="inline-flex items-center gap-1 text-sm font-medium text-sky-700 hover:text-sky-900"
       >
-        打开官方原文
+        查阅官方印发红头文件
         <span class="material-symbols-outlined text-[14px]">open_in_new</span>
       </a>
       <span

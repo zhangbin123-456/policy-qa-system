@@ -21,6 +21,10 @@ import QaSubHeader from "../components/QaSubHeader.vue";
 import type { CitationRef } from "../lib/citation-guard";
 import { isValidQuestion } from "../lib/question";
 import { getSearchParam } from "../lib/url-param";
+import { siteFooter } from "../config/site-footer";
+
+/** 核验基准日期（FR-022：真实数据源=全站数据校验基准日） */
+const verifyDate = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baselineDate;
 
 /** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search）。
  *  审查 1/11 修复：挂载时读取一次快照并清除 query——history 路由下刷新/
@@ -130,9 +134,25 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
             data-testid="qa-citation-rail"
             class="sticky top-8 rounded-xl bg-white p-4 shadow-sm"
           >
-            <div class="mb-3 flex items-center gap-2">
-              <span class="material-symbols-outlined text-[20px] text-blue-800">format_quote</span>
-              <h2 class="text-sm font-bold text-slate-800">引用侧栏</h2>
+            <!-- 007 T009：引用中心头部（FR-006）——fact_check + 标题 + 核验基准徽章 -->
+            <div class="mb-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <div
+                  class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-800"
+                  aria-hidden="true"
+                >
+                  <span class="material-symbols-outlined text-[20px]">fact_check</span>
+                </div>
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">引用溯源与时效审核中心</h2>
+                  <p class="text-xs text-slate-500">条款级溯源 · 时效状态核验</p>
+                </div>
+              </div>
+              <span
+                class="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700"
+              >
+                核验基准：{{ verifyDate }}
+              </span>
             </div>
             <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
           </div>

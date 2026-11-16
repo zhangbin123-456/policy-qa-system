@@ -160,3 +160,26 @@ describe("审查批 F", () => {
     expect(wraps[1].classes()).not.toContain("ring-2"); // 高亮唯一，不双亮
   });
 });
+
+// ---- 007 T009 guard_ok 透传（FR-008） ----
+
+describe("CitationSidebar 007 guard_ok 透传", () => {
+  test("guard 无警示 → CitationEntry 收到 guard_ok=true（核验行显示）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]" },
+    });
+    const entry = wrapper.findComponent({ name: "CitationEntry" });
+    expect(entry.exists()).toBe(true);
+    expect(entry.props("guard_ok")).toBe(true);
+  });
+
+  test("guard 有警示（越界引用 [2]）→ guard_ok=false（核验行不显示）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1][2]" },
+    });
+    const warning = wrapper.find('[data-testid="citation-warning"]');
+    expect(warning.exists()).toBe(true);
+    const entry = wrapper.findComponent({ name: "CitationEntry" });
+    expect(entry.props("guard_ok")).toBe(false);
+  });
+});

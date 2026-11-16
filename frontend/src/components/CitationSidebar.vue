@@ -153,7 +153,8 @@ onBeforeUnmount(() => {
         :ref="(el) => setEntryEl(r.n + '-' + r.policy_doc_no + '-' + idx, el)"
         :class="highlighted === r.n + '-' + r.policy_doc_no + '-' + idx ? 'rounded-xl ring-2 ring-sky-600' : ''"
       >
-        <CitationEntry :entry="r" />
+        <!-- 007 T009：guard_ok=无警示才显示「核验无误」行（FR-008） -->
+        <CitationEntry :entry="r" :guard_ok="!guard.warning" />
       </div>
     </section>
   </div>

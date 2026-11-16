@@ -42,7 +42,9 @@ describe("QaPage 问答页", () => {
     expect(wrapper.findComponent({ name: "ChatStream" }).exists()).toBe(true);
     const rail = wrapper.find('[data-testid="qa-citation-rail"]');
     expect(rail.exists()).toBe(true);
-    expect(rail.text()).toContain("引用侧栏");
+    // 007 T009：引用中心头部升级（FR-006）
+    expect(rail.text()).toContain("引用溯源与时效审核中心");
+    expect(rail.text()).toContain("核验基准：2026-11-11");
     expect(wrapper.findComponent({ name: "CitationSidebar" }).exists()).toBe(true);
     // 孤岛出口并入顶栏导航：旧「返回首页」链接移除（避免双导航）
     expect(wrapper.find('[data-testid="qa-home-link"]').exists()).toBe(false);
