@@ -33,7 +33,8 @@ describe("CitationEntry 单条目卡片", () => {
     const link = wrapper.find('[data-testid="citation-entry-link"]');
     expect(link.exists()).toBe(true);
     expect(link.attributes("href")).toBe("https://example.com/doc");
-    expect(link.text()).toContain("打开官方原文");
+    // 007 T008：链接文案对齐设计图「查阅官方印发红头文件」（FR-009）
+    expect(link.text()).toContain("查阅官方印发红头文件");
   });
 
   test("002 契约 v1.5：元信息行渲染发文机关 · 施行日期（D7 等宽）", () => {
@@ -109,6 +110,39 @@ describe("CitationEntry 单条目卡片", () => {
     const wrapper = mount(CitationEntry, { props: { entry: entry({ excerpt: null }) } });
     expect(wrapper.find("[data-testid=citation-excerpt]").exists()).toBe(false);
     expect(wrapper.text()).toContain("郑州住房公积金提取管理办法实施细则");
+  });
+});
+
+// ---- 007 T008 引用中心升级（FR-007/008/009） ----
+
+describe("CitationEntry 007 标签徽章与核验行", () => {
+  test("「政策原件条款」标签徽章渲染", () => {
+    const wrapper = mount(CitationEntry, { props: { entry: entry() } });
+    const badge = wrapper.find('[data-testid="citation-clause-badge"]');
+    expect(badge.exists()).toBe(true);
+    expect(badge.text()).toContain("政策原件条款");
+  });
+
+  test("「权威法规原文节录」标签渲染于 excerpt 区", () => {
+    const wrapper = mount(CitationEntry, { props: { entry: entry() } });
+    const label = wrapper.find('[data-testid="citation-excerpt-label"]');
+    expect(label.exists()).toBe(true);
+    expect(label.text()).toContain("权威法规原文节录");
+  });
+
+  test("excerpt 为 null → 原文节录标签同样不渲染（无孤立标签）", () => {
+    const wrapper = mount(CitationEntry, { props: { entry: entry({ excerpt: null }) } });
+    expect(wrapper.find('[data-testid="citation-excerpt-label"]').exists()).toBe(false);
+  });
+
+  test("guard_ok=true → 底部「官方规章数据库核验无误」行；false 不渲染", () => {
+    const ok = mount(CitationEntry, { props: { entry: entry(), guard_ok: true } });
+    const row = ok.find('[data-testid="citation-verified"]');
+    expect(row.exists()).toBe(true);
+    expect(row.text()).toContain("官方规章数据库核验无误");
+
+    const bad = mount(CitationEntry, { props: { entry: entry(), guard_ok: false } });
+    expect(bad.find('[data-testid="citation-verified"]').exists()).toBe(false);
   });
 });
 

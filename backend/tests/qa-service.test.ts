@@ -624,3 +624,98 @@ describe("qa-service 失败降级", () => {
     expect(events.find((e) => e.type === "error")).toBeUndefined();
   });
 });
+
+// ---- 007 T002 temporal_guard 与 citations domains（契约 v1.6） ----
+
+describe("qa-service 007 temporal_guard 与 domains", () => {
+  test("命中已废止文件：temporal_guard 位于 citations 后 done 前，expired 形状完整", async () => {
+    const deps = makeDeps({
+      retrieve: async () => [
+        hit(),
+        hit({
+          doc_no: "郑政办〔2021〕45号",
+          title: "郑州住房公积金提取管理暂行规定",
+          status: "已废止",
+          repeal_date: "2023-12-31",
+          supersedes: {
+            doc_no: "郑公积金〔2023〕18号",
+            title: "郑州住房公积金提取管理办法实施细则",
+          },
+        }),
+      ],
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取公积金每月最高多少");
+    const types = events.map((e) => e.type);
+    expect(types.indexOf("temporal_guard")).toBeGreaterThan(types.indexOf("citations"));
+    expect(types.indexOf("temporal_guard")).toBeLessThan(types.indexOf("done"));
+    const tg = events.find((e) => e.type === "temporal_guard");
+    expect(tg.expired).toEqual([
+      {
+        doc_no: "郑政办〔2021〕45号",
+        title: "郑州住房公积金提取管理暂行规定",
+        status: "已废止",
+        repeal_date: "2023-12-31",
+        supersedes: {
+          doc_no: "郑公积金〔2023〕18号",
+          title: "郑州住房公积金提取管理办法实施细则",
+        },
+      },
+    ]);
+  });
+
+  test("已修订文件同样触发；repeal_date/supersedes 可为 null", async () => {
+    const deps = makeDeps({
+      retrieve: async () => [
+        hit({ status: "已修订", repeal_date: null, supersedes: null }),
+      ],
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "商转公现在还能办吗");
+    const tg = events.find((e) => e.type === "temporal_guard");
+    expect(tg.expired).toEqual([
+      expect.objectContaining({
+        status: "已修订",
+        repeal_date: null,
+        supersedes: null,
+      }),
+    ]);
+  });
+
+  test("全部现行文件：不发射 temporal_guard", async () => {
+    const deps = makeDeps();
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    expect(events.find((e) => e.type === "temporal_guard")).toBeUndefined();
+  });
+
+  test("citations 含 domains：单域单元素", async () => {
+    const svc = new QaService(makeDeps());
+    const events = await collect(svc, "租房提取");
+    const cit = events.find((e) => e.type === "citations");
+    expect(cit.domains).toEqual(["公积金"]);
+  });
+
+  test("跨域问题：domains 多值", async () => {
+    const deps = makeDeps({
+      classify: () => ({ domain: "跨域", domains: ["公积金", "医保"], is_followup: false }),
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "提取公积金和医保报销可以同时办吗");
+    const cit = events.find((e) => e.type === "citations");
+    expect(cit.domains).toEqual(["公积金", "医保"]);
+  });
+
+  test("降级流不发射 temporal_guard", async () => {
+    const deps = makeDeps({
+      generate: async function* () {
+        throw new Error("主备全部失败");
+      },
+    });
+    const svc = new QaService(deps);
+    const events = await collect(svc, "租房提取");
+    const types = events.map((e) => e.type);
+    expect(types).toEqual(["start", "degrade", "done"]);
+    expect(events.find((e) => e.type === "temporal_guard")).toBeUndefined();
+  });
+});

@@ -18,6 +18,8 @@
 import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import CitationMarkdown from "./CitationMarkdown";
 import { checkCitations, extractMarks, type CitationRef } from "../lib/citation-guard";
+import { officialLinks, type OfficialLink } from "../config/official-links";
+import { demoQuestions } from "../config/demo-questions";
 import {
   injectionMode,
   isInjectionEnabled,
@@ -52,6 +54,11 @@ const emit = defineEmits<{
   "citation-locate": [payload: { n: number; msg_index: number }];
   /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
   "degrade-state": [degraded: boolean];
+  /** 007 T006（FR-003）：会话轮数上抛（= user 消息数，含进行中）——副栏徽章 */
+  "turn-count": [count: number];
+  /** 007 T011（FR-010/012）：时效对比信息上抛（temporal_guard 事件 expired 数组；
+   *  新一问/清空时上抛空数组——QaPage 对比卡联动） */
+  "temporal-guard": [expired: { doc_no: string; title: string; status: string; repeal_date: string | null; supersedes: { doc_no: string; title: string } | null }[]];
 }>();
 
 interface PolicyValidityCard {
@@ -72,10 +79,66 @@ interface Msg {
   refs: CitationRef[];
   /** 006 T014：消息时间戳（创建时生成，设计图对话流同款展示） */
   ts: string;
+  /** 007 T013：done 事件 latency_ms（服务端真实耗时）；error/degrade 轮为 null */
+  latency_ms: number | null;
+  /** 007 T013：本地反馈态（clarify Q2：选中态高亮，刷新即失，不上传不存储） */
+  feedback: { helpful: boolean; inaccurate: boolean } | null;
+  /** 007 T013：citations 事件 domains（官方入口按域映射，research R2/R3） */
+  domains: string[];
+}
+
+/** 007 T013：域 → 官方机构映射（research R3：复用 official-links 实测链接，
+ *  006 T004 已 curl 可达性核验） */
+const DOMAIN_ORG: Record<string, OfficialLink> = {
+  公积金: officialLinks[0],
+  医保: officialLinks[1],
+  落户: officialLinks[2],
+};
+/** 市政府门户（郑好办政务入口，次按钮固定） */
+const GOV_PORTAL = officialLinks[3];
+
+/** 007 T013：服务端真实耗时格式化（done 事件 latency_ms，research R5） */
+function fmtLatency(ms: number): string {
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
+/** 007 T013：本地反馈态切换（clarify Q2：不发起任何请求）；
+ *  审核反馈 2026-11-16：有帮助/有出入互斥——点亮一个必须熄灭另一个 */
+function toggleFeedback(idx: number, kind: "helpful" | "inaccurate"): void {
+  const msg = messages.value[idx];
+  if (!msg || msg.role !== "assistant") return;
+  const fb = msg.feedback ?? { helpful: false, inaccurate: false };
+  if (kind === "helpful") {
+    fb.helpful = !fb.helpful;
+    if (fb.helpful) fb.inaccurate = false; // 互斥：点亮有帮助则熄灭有出入
+  } else {
+    fb.inaccurate = !fb.inaccurate;
+    if (fb.inaccurate) fb.helpful = false; // 互斥：点亮有出入则熄灭有帮助
+  }
+  msg.feedback = fb;
+}
+
+/** 007 T013：复制回复（剪贴板不可用时静默降级——本地反馈语义，不阻塞） */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // no-op
+  }
 }
 
 const TICK_MS = 15;
 const MAX_CHARS = 200;
+
+/** 007 T014：猜你想问=首页热搜三题（demo-questions id 2/8/14，三域各一；
+ *  预审表 R20 用户裁决） */
+const QUICK_QUESTION_IDS = [2, 8, 14];
+const quickQuestions = demoQuestions.filter((q) => QUICK_QUESTION_IDS.includes(q.id));
+
+/** 007 T014：chip 点击填入输入框（不自动提交，设计图行为） */
+function fillInput(q: string): void {
+  input.value = q;
+}
 
 /** 006 T014：消息时间戳 HH:MM:SS（设计图对话流同款；本地时区） */
 function nowHms(): string {
@@ -85,9 +148,12 @@ function nowHms(): string {
 }
 /** 四轮 #7：进行中的 SSE 请求控制器——卸载时中止（后端继续生成 = 付费白烧） */
 let activeAbort: AbortController | null = null;
-/** DESIGN.md Bottom Layer 免责固定文案（逐字） */
+/** 内嵌声明固定文案（审核反馈 2026-11-16：对齐设计图完整表述——
+ *  检索生成 + 非行政裁量声明 + 经办核验；机构泛化为「各行政机构」，
+ *  设计图原文为公积金中心单域） */
 const SITE_DISCLAIMER =
-  "本回答基于郑州市现行公开规范性文件生成，仅供参考，具体经办请以各行政服务窗口核验为准。";
+  "非官方声明：回答基于官方公开规范性文件检索生成，仅供参考，不作为行政裁量" +
+  "法定要件。具体经办要求以各行政机构最新政策及窗口核验结果为准。";
 
 const input = ref("");
 const messages = ref<Msg[]>([]);
@@ -206,6 +272,37 @@ onBeforeUnmount(() => {
   activeAbort?.abort();
 });
 
+/** 007 T006（FR-005）：清空重置会话——清对话/会话上下文/引用/流状态/打字机/
+ *  每轮闩锁；副作用对齐 send() 开头清理序列（侧栏由 QaPage 消费 citations 空
+ *  事件与 turn-count=0 联动清空） */
+function reset(): void {
+  activeAbort?.abort();
+  activeAbort = null;
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  messages.value = [];
+  input.value = "";
+  refs.value = [];
+  disclaimers.value = [];
+  degrade.value = null;
+  errorMsg.value = null;
+  streaming.value = false;
+  typingShown.value = "";
+  pending.length = 0;
+  typingActive.value = false;
+  sessionId.value = null;
+  citationsReceived.value = false;
+  lastFinalizedIndex = -1;
+  emit("citations", []); // 侧栏联动清空（审查 #6 同口径）
+  emit("temporal-guard", []); // 007 T011：对比卡联动清空
+  emit("turn-count", 0);
+  emit("degrade-state", false);
+}
+
+defineExpose({ reset });
+
 onMounted(() => {
   // 契约 §1a：?q= 有值时自动填入并提交；无值正常进入页面不自动提交
   const q = (props.initialQuestion ?? "").trim();
@@ -245,7 +342,11 @@ function handleEvent(ev: Record<string, unknown>): void {
       // T007：refs 快照绑定到当前 assistant 消息（多轮各答各用，不串）
       {
         const last = messages.value[messages.value.length - 1];
-        if (last && last.role === "assistant") last.refs = refs.value;
+        if (last && last.role === "assistant") {
+          last.refs = refs.value;
+          // 007 T013：domains 绑定（官方入口按域；契约 v1.6）
+          last.domains = (ev.domains as string[]) ?? [];
+        }
       }
       citationsReceived.value = true;
       emit("citations", refs.value);
@@ -253,6 +354,13 @@ function handleEvent(ev: Record<string, unknown>): void {
       maybeFinalize();
       break;
     }
+    case "temporal_guard":
+      // 007 T011：契约 v1.6 事件——expired 上抛（对比卡数据源；不参与打字机）
+      emit("temporal-guard", (ev.expired ?? []) as {
+        doc_no: string; title: string; status: string; repeal_date: string | null;
+        supersedes: { doc_no: string; title: string } | null;
+      }[]);
+      break;
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
       break;
@@ -267,7 +375,13 @@ function handleEvent(ev: Record<string, unknown>): void {
       errorMsg.value = String(ev.message ?? "");
       break;
     case "done":
-    default:
+      // 007 T013：done 事件 latency_ms 绑定当轮（反馈栏真实耗时，research R5）
+      {
+        const last = messages.value[messages.value.length - 1];
+        if (last && last.role === "assistant") {
+          last.latency_ms = Number(ev.latency_ms ?? 0);
+        }
+      }
       break;
   }
 }
@@ -289,12 +403,21 @@ async function send(): Promise<void> {
   citationsReceived.value = false;
   emit("degrade-state", false); // 新一问开始：侧栏恢复可用
   emit("citations", []); // 审查 #6：立即清空侧栏（旧条目不残留到生成期）
+  emit("temporal-guard", []); // 007 T011：对比卡同口径清空（上一轮不残留）
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
-  messages.value.push({ role: "user", text: q, refs: [], ts: nowHms() });
-  messages.value.push({ role: "assistant", text: "", refs: [], ts: nowHms() });
+  messages.value.push({
+    role: "user", text: q, refs: [], ts: nowHms(),
+    latency_ms: null, feedback: null, domains: [],
+  });
+  messages.value.push({
+    role: "assistant", text: "", refs: [], ts: nowHms(),
+    latency_ms: null, feedback: null, domains: [],
+  });
   input.value = "";
+  // 007 T006：轮数=user 消息数（含进行中一问）
+  emit("turn-count", messages.value.filter((m) => m.role === "user").length);
 
   try {
     // 四轮 #7：每问一个 controller——卸载即 abort（防付费白烧）
@@ -382,8 +505,8 @@ async function send(): Promise<void> {
           >
             <span class="material-symbols-outlined text-[18px]">neurology</span>
           </div>
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <!-- 模型徽章头 -->
+          <div data-testid="qa-ai-block" class="flex min-w-0 flex-1 flex-col gap-2">
+            <!-- 模型徽章头 + 流式状态徽章（007 T012，FR-013） -->
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-sm font-bold text-[#1E40AF]">郑州政策研判模型</span>
@@ -391,17 +514,29 @@ async function send(): Promise<void> {
                   RAG 检索增强
                 </span>
               </div>
-              <div
-                v-if="msg.refs.length > 0"
-                class="flex items-center gap-1 text-xs text-slate-500"
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-[#00563A]" aria-hidden="true"></span>
-                <span data-testid="qa-hit-count">深度溯源命中 {{ msg.refs.length }} 项规程</span>
+              <div class="flex items-center gap-2">
+                <div
+                  v-if="msg.refs.length > 0"
+                  class="flex items-center gap-1 text-xs text-slate-500"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-[#00563A]" aria-hidden="true"></span>
+                  <span data-testid="qa-hit-count">深度溯源命中 {{ msg.refs.length }} 项规程</span>
+                </div>
+                <span
+                  v-if="i === messages.length - 1 && streaming"
+                  data-testid="qa-streaming-badge"
+                  class="flex items-center gap-1 font-mono text-xs text-[#006398]"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-[#006398] animate-ping" aria-hidden="true"></span>
+                  正在流式生成
+                </span>
               </div>
             </div>
+            <!-- 007 T012：结论先行块灰底 banner（code.html 渲染效果，research R8；
+                 DESIGN.md §StreamingQAStream 同步修订见 T017） -->
             <div
               data-testid="qa-conclusion"
-              class="rounded-xl rounded-tl-none bg-white p-4 shadow-md"
+              class="rounded-xl rounded-tl-none bg-slate-50 p-4 shadow-sm"
             >
               <!-- 结论先行 banner（设计图 Key Takeaways：lightbulb + label；
                    空消息（degrade 等无生成内容场景）不显示） -->
@@ -415,17 +550,106 @@ async function send(): Promise<void> {
                 <span class="text-sm font-bold text-[#1E40AF]">核心结论先行</span>
               </div>
               <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
-                   排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
+                   排空完成后切换 CitationMarkdown 结构化渲染（003 T006）；
+                   007 T012：打字机光标方块（FR-013） -->
               <span
                 v-if="i === messages.length - 1 && (streaming || typingActive)"
                 class="font-semibold text-slate-900"
-              >{{ typingShown }}</span>
+              >{{ typingShown }}<span
+                v-if="typingActive"
+                data-testid="qa-typing-cursor"
+                class="ml-0.5 inline-block h-4 w-2 bg-[#1E40AF] animate-pulse"
+                aria-hidden="true"
+              ></span></span>
               <CitationMarkdown
                 v-else
                 :text="msg.text"
                 :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
                 @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
               />
+              <!-- 007 T013：官方办理入口（FR-015）——按答案域映射 official-links。
+                   审核反馈 2026-11-16：位置在非官方声明上方（设计图顺序：
+                   正文 → 办理入口 → 声明小条） -->
+              <div
+                v-if="msg.domains.length > 0 && msg.latency_ms !== null && !(i === messages.length - 1 && errorMsg)"
+                data-testid="qa-official-entry"
+                class="mt-2 flex flex-wrap gap-2"
+              >
+                <a
+                  v-for="d in msg.domains"
+                  :key="d"
+                  :href="DOMAIN_ORG[d]?.url ?? GOV_PORTAL.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs text-white hover:opacity-90"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">touch_app</span>
+                  {{ DOMAIN_ORG[d]?.name ?? GOV_PORTAL.name }} 在线办理入口
+                </a>
+                <a
+                  :href="GOV_PORTAL.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex items-center gap-1 rounded bg-slate-100 px-3 py-1.5 text-xs text-[#1E40AF] hover:bg-slate-200"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">open_in_new</span>
+                  郑州市人民政府 · 郑好办政务入口
+                </a>
+              </div>
+              <!-- 007 T012：每条回复内嵌非官方声明小条（FR-016；位于办理入口之后，
+                   审核反馈 2026-11-16）；
+                   text-slate-600：slate-500 on slate-100 仅 4.2:1，不达 AA（axe 实测） -->
+              <div
+                v-if="msg.text"
+                data-testid="qa-msg-disclaimer"
+                class="mt-2 flex items-start gap-1.5 rounded bg-slate-100 px-2.5 py-1.5 text-xs leading-relaxed text-slate-600"
+              >
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[14px]" aria-hidden="true">
+                  policy
+                </span>
+                <span>{{ SITE_DISCLAIMER }}</span>
+              </div>
+            </div>
+            <!-- 007 T013：反馈栏（FR-014）——完成且非中断轮才渲染 -->
+            <div
+              v-if="!streaming && msg.text && msg.latency_ms !== null && !(i === messages.length - 1 && errorMsg)"
+              data-testid="qa-feedback"
+              class="flex items-center justify-between px-1 text-xs text-slate-500"
+            >
+              <div class="flex items-center gap-3">
+                <button
+                  data-testid="qa-feedback-copy"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-[#1E40AF]"
+                  @click="copyText(msg.text)"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                  复制回复
+                </button>
+                <button
+                  data-testid="qa-feedback-helpful"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-[#1E40AF]"
+                  :class="msg.feedback?.helpful ? 'text-emerald-600' : ''"
+                  @click="toggleFeedback(i, 'helpful')"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">thumb_up</span>
+                  有帮助
+                </button>
+                <button
+                  data-testid="qa-feedback-inaccurate"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-red-700"
+                  :class="msg.feedback?.inaccurate ? 'text-red-600' : ''"
+                  @click="toggleFeedback(i, 'inaccurate')"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">thumb_down</span>
+                  有出入
+                </button>
+              </div>
+              <span class="font-mono">
+                响应耗时 {{ fmtLatency(msg.latency_ms) }} · 检索片段 {{ msg.refs.length }} 条
+              </span>
             </div>
           </div>
         </div>
@@ -433,7 +657,7 @@ async function send(): Promise<void> {
       <div
         v-if="messages.length === 0"
         data-testid="qa-conclusion"
-        class="rounded-xl bg-white p-4 font-semibold text-slate-900 shadow-md"
+        class="rounded-xl bg-slate-50 p-4 font-semibold text-slate-900 shadow-sm"
       >
         <span class="font-normal text-slate-500">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
@@ -463,41 +687,79 @@ async function send(): Promise<void> {
       {{ errorMsg }}
     </div>
 
-    <!-- 底部免责声明层（DESIGN.md Bottom Layer：Slate-500 muted；常驻容器） -->
+    <!-- 007 T012：disclaimer 事件警示块（SSE 时效/无把握提示；无事件不渲染。
+         站点常驻免责已改为每条回复内嵌小条（FR-016），原常驻容器移除） -->
     <div
+      v-if="disclaimers.length > 0"
       data-testid="qa-disclaimer"
-      class="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-slate-500"
+      class="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-amber-700"
     >
       <span class="material-symbols-outlined mt-0.5 shrink-0 text-[20px]">shield</span>
       <div class="space-y-1 text-sm leading-relaxed">
-        <p v-for="(d, i) in disclaimers" :key="i" class="text-amber-700">{{ d }}</p>
-        <p>{{ SITE_DISCLAIMER }}</p>
+        <p v-for="(d, i) in disclaimers" :key="i">{{ d }}</p>
       </div>
     </div>
 
-    <!-- 输入区（DESIGN.md §Buttons：Primary 实心无光效；_3 样本：search_spark + arrow_forward） -->
-    <div class="flex items-center gap-2 rounded-xl bg-white p-1.5 shadow-sm">
-      <span class="material-symbols-outlined ml-2 text-[20px] text-slate-400">search_spark</span>
-      <input
-        v-model="input"
-        data-testid="qa-input"
-        class="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
-        type="text"
-        :maxlength="MAX_CHARS"
-        placeholder="例：租房提取公积金需要什么材料"
-        :disabled="streaming"
-        @keyup.enter="send"
-      />
-      <button
-        data-testid="qa-send"
-        type="button"
-        class="flex items-center gap-1 rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-        :disabled="streaming"
-        @click="send"
-      >
-        <span>发送</span>
-        <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-      </button>
+    <!-- 输入区（007 T014 对齐设计图：猜你想问 chips + 多行 textarea +
+         字数计数 + 提问按钮；审核反馈 2026-11-16：粘性定位 sticky bottom-4，
+         内层输入框区灰底分层——设计图 surface-container-low 形态；
+         DESIGN.md §Buttons：Primary 实心无光效） -->
+    <div
+      data-testid="qa-input-box"
+      class="sticky bottom-4 z-20 flex flex-col gap-2 rounded-xl bg-white p-4 shadow-md"
+    >
+      <!-- 猜你想问（FR-018：首页热搜三题；点击填入不提交） -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <span class="flex shrink-0 items-center gap-0.5 font-mono text-xs text-slate-500">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">auto_awesome</span>
+          猜你想问:
+        </span>
+        <button
+          v-for="q in quickQuestions"
+          :key="q.id"
+          data-testid="qa-quick-chip"
+          type="button"
+          class="shrink-0 rounded bg-slate-100 px-2.5 py-1 text-xs text-slate-600 transition-colors hover:bg-slate-200"
+          :disabled="streaming"
+          @click="fillInput(q.question)"
+        >
+          {{ q.question }}
+        </button>
+      </div>
+      <!-- 多行输入（FR-019：Shift+Enter 换行、Enter 发送；内层灰底分层） -->
+      <div data-testid="qa-input-inner" class="flex flex-col rounded-lg bg-slate-50 p-2.5">
+        <div class="flex items-start gap-2">
+          <span class="material-symbols-outlined ml-1 mt-1 text-[20px] text-slate-500" aria-hidden="true">
+            search_spark
+          </span>
+          <textarea
+            v-model="input"
+            data-testid="qa-input"
+            class="min-h-[3.5rem] w-full resize-none bg-transparent px-2 py-1 text-sm leading-relaxed text-slate-900 outline-none placeholder:text-slate-400"
+            rows="3"
+            :maxlength="MAX_CHARS"
+            placeholder="例：租房提取公积金需要什么材料"
+            :disabled="streaming"
+            @keydown.enter.exact.prevent="send"
+          ></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <!-- text-slate-500：slate-400 on white 仅 2.63:1，axe serious（LEARNINGS 004 EP 表头同款） -->
+          <span data-testid="qa-char-count" class="font-mono text-xs text-slate-500">
+            {{ input.length }} / {{ MAX_CHARS }} 字 · Shift+Enter 换行 · Enter 发送
+          </span>
+          <button
+            data-testid="qa-send"
+            type="button"
+            class="flex items-center gap-1 rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            :disabled="streaming"
+            @click="send"
+          >
+            <span>提问</span>
+            <span class="material-symbols-outlined text-[16px]">send</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

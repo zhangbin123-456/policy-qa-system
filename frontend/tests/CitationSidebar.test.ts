@@ -160,3 +160,58 @@ describe("审查批 F", () => {
     expect(wraps[1].classes()).not.toContain("ring-2"); // 高亮唯一，不双亮
   });
 });
+
+// ---- 007 T009 guard_ok 透传（FR-008） ----
+
+describe("CitationSidebar 007 guard_ok 透传", () => {
+  test("guard 无警示 → CitationEntry 收到 guard_ok=true（核验行显示）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]" },
+    });
+    const entry = wrapper.findComponent({ name: "CitationEntry" });
+    expect(entry.exists()).toBe(true);
+    expect(entry.props("guard_ok")).toBe(true);
+  });
+
+  test("guard 有警示（越界引用 [2]）→ guard_ok=false（核验行不显示）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1][2]" },
+    });
+    const warning = wrapper.find('[data-testid="citation-warning"]');
+    expect(warning.exists()).toBe(true);
+    const entry = wrapper.findComponent({ name: "CitationEntry" });
+    expect(entry.props("guard_ok")).toBe(false);
+  });
+});
+
+// ---- 007 T011 expired prop 对比卡渲染（FR-010/012） ----
+
+describe("CitationSidebar 007 已废止对比卡", () => {
+  const expired = [
+    {
+      doc_no: "郑政办〔2021〕45号",
+      title: "郑州住房公积金提取管理暂行规定",
+      status: "已废止",
+      repeal_date: "2023-12-31",
+      supersedes: null,
+    },
+  ];
+
+  test("expired 非空 → 渲染 TemporalGuardCard 列表（位于引用分组之后）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]", expired },
+    });
+    const cards = wrapper.findAll('[data-testid="temporal-guard-card"]');
+    expect(cards).toHaveLength(1);
+    expect(cards[0].text()).toContain("郑州住房公积金提取管理暂行规定");
+  });
+
+  test("expired 空/未传 → 不渲染对比卡", () => {
+    const w1 = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]", expired: [] },
+    });
+    expect(w1.find('[data-testid="temporal-guard-card"]').exists()).toBe(false);
+    const w2 = mount(CitationSidebar, { props: { refs: [], answer_text: "" } });
+    expect(w2.find('[data-testid="temporal-guard-card"]').exists()).toBe(false);
+  });
+});
