@@ -570,3 +570,44 @@ describe("006 T014 对话流形态对齐 ai/code.html", () => {
     expect(wrapper.find('[data-testid="qa-hit-count"]').exists()).toBe(false);
   });
 });
+
+// ---- 007 T006 reset() + turn-count（FR-003/005） ----
+
+describe("ChatStream 007 reset 与 turn-count", () => {
+  test("提问后 turn-count 事件上抛 user 消息数（含进行中）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "第一问");
+    const counts = (wrapper.emitted("turn-count") ?? []).map(([n]) => n);
+    expect(counts[counts.length - 1]).toBe(1);
+    await ask(wrapper, "第二问");
+    const counts2 = (wrapper.emitted("turn-count") ?? []).map(([n]) => n);
+    expect(counts2[counts2.length - 1]).toBe(2);
+  });
+
+  test("reset()：清空消息/输入/引用/会话，turn-count 回 0", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [{ n: 1, policy_doc_no: "郑政〔2025〕14号", title: "测试", clause: null, excerpt: null, validity_status: "现行有效", source_url: "", issuing_org: null, publish_date: null }] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.text().includes("答案 [1]"));
+    expect(wrapper.find('[data-testid="qa-user-bubble"]').exists()).toBe(true);
+    // 组件暴露的 reset()
+    (wrapper.vm as unknown as { reset: () => void }).reset();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="qa-user-bubble"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("输入问题开始查询");
+    const counts = (wrapper.emitted("turn-count") ?? []).map(([n]) => n);
+    expect(counts[counts.length - 1]).toBe(0);
+    // reset 后引用清空（emits citations 空数组——QaPage 侧栏联动清空）
+    const cites = wrapper.emitted("citations") ?? [];
+    expect(cites[cites.length - 1][0]).toEqual([]);
+  });
+});

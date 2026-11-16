@@ -52,6 +52,8 @@ const emit = defineEmits<{
   "citation-locate": [payload: { n: number; msg_index: number }];
   /** degrade 场景：侧栏不渲染（001 契约 §4 卡片自带条目） */
   "degrade-state": [degraded: boolean];
+  /** 007 T006（FR-003）：会话轮数上抛（= user 消息数，含进行中）——副栏徽章 */
+  "turn-count": [count: number];
 }>();
 
 interface PolicyValidityCard {
@@ -206,6 +208,36 @@ onBeforeUnmount(() => {
   activeAbort?.abort();
 });
 
+/** 007 T006（FR-005）：清空重置会话——清对话/会话上下文/引用/流状态/打字机/
+ *  每轮闩锁；副作用对齐 send() 开头清理序列（侧栏由 QaPage 消费 citations 空
+ *  事件与 turn-count=0 联动清空） */
+function reset(): void {
+  activeAbort?.abort();
+  activeAbort = null;
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  messages.value = [];
+  input.value = "";
+  refs.value = [];
+  disclaimers.value = [];
+  degrade.value = null;
+  errorMsg.value = null;
+  streaming.value = false;
+  typingShown.value = "";
+  pending.length = 0;
+  typingActive.value = false;
+  sessionId.value = null;
+  citationsReceived.value = false;
+  lastFinalizedIndex = -1;
+  emit("citations", []); // 侧栏联动清空（审查 #6 同口径）
+  emit("turn-count", 0);
+  emit("degrade-state", false);
+}
+
+defineExpose({ reset });
+
 onMounted(() => {
   // 契约 §1a：?q= 有值时自动填入并提交；无值正常进入页面不自动提交
   const q = (props.initialQuestion ?? "").trim();
@@ -295,6 +327,8 @@ async function send(): Promise<void> {
   messages.value.push({ role: "user", text: q, refs: [], ts: nowHms() });
   messages.value.push({ role: "assistant", text: "", refs: [], ts: nowHms() });
   input.value = "";
+  // 007 T006：轮数=user 消息数（含进行中一问）
+  emit("turn-count", messages.value.filter((m) => m.role === "user").length);
 
   try {
     // 四轮 #7：每问一个 controller——卸载即 abort（防付费白烧）

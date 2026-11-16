@@ -2,19 +2,25 @@
 /**
  * QaPage：问答页（FR-002/007/009 呈现）。
  *
- * 布局参考 stitch-export/ai/code.html（主区对话流 + 右侧 rail）。
+ * 007 T007 装配（US1 骨架对齐 ai/code.html）：
+ * - 顶栏：QaTopBar（fixed；声明条+品牌区+导航+域切换+头像；已收录计数）
+ * - 操作副栏：QaSubHeader（会话徽章/多轮记忆真实轮数/清空重置会话）
+ * - 主区：max-w-7xl + 左 7 列对话 / 右 5 列引用（原 6xl/8-4 升级）
+ * - 孤岛出口：顶栏导航「首页」取代原「返回首页」链接（四轮 #12 出口语义保留，
+ *   避免双导航）
  * - 对话流：ChatStream（三层容器 + 打字机 + 状态块渲染）
  * - 引用侧栏：CitationSidebar（003 T006 接入；citations 事件驱动自动渲染，
  *   degrade 场景不渲染——001 契约 §4 卡片自带条目）
  * - 契约 §1a：?q= 入口参数自动填入并提交
  */
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import ChatStream from "../components/ChatStream.vue";
 import CitationSidebar from "../components/CitationSidebar.vue";
+import QaTopBar from "../components/QaTopBar.vue";
+import QaSubHeader from "../components/QaSubHeader.vue";
 import type { CitationRef } from "../lib/citation-guard";
 import { isValidQuestion } from "../lib/question";
 import { getSearchParam } from "../lib/url-param";
-import { linkNavigate } from "../router";
 
 /** 契约 §1a：?q= 解析（MVP 无 router，直接读 location.search）。
  *  审查 1/11 修复：挂载时读取一次快照并清除 query——history 路由下刷新/
@@ -44,6 +50,33 @@ const pinnedTurn = ref<number | null>(null);
 // 审查 #4：本轮是否收到 citations 事件（拒答/无结果流不判缺引用警示）
 const citationsSeen = ref(false);
 
+// ---- 007 T007：顶栏已收录计数 + 副栏轮数 + reset 接线 ----
+const chatRef = ref<InstanceType<typeof ChatStream> | null>(null);
+const subTurns = ref(0);
+/** 已收录真实计数（/policies 接口 total；加载失败/0 隐藏——顶栏不阻塞页面） */
+const totalCount = ref(0);
+onMounted(async () => {
+  try {
+    const res = await fetch("/policies");
+    if (!res.ok) return;
+    const data = (await res.json()) as { total?: number };
+    totalCount.value = typeof data.total === "number" ? data.total : 0;
+  } catch {
+    totalCount.value = 0; // 计数加载失败：隐藏状态点（T004 同口径）
+  }
+});
+
+/** 清空重置会话（FR-005）：对话流 reset + 侧栏/快照/钉住/轮数全清 */
+function onReset(): void {
+  chatRef.value?.reset();
+  refs.value = [];
+  answerText.value = "";
+  turns.clear();
+  pinnedTurn.value = null;
+  citationsSeen.value = false;
+  subTurns.value = 0;
+}
+
 /** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2）
  *  历史轮点击：先把侧栏切到该轮引用快照再定位（审查 #3，防误定位最新轮） */
 async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Promise<void> {
@@ -59,60 +92,58 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 </script>
 
 <template>
-  <div class="qa-page mx-auto max-w-6xl px-4 py-8">
-    <header class="mb-6">
-      <!-- 四轮 #12：孤岛页最小出口（2026-11-09 用户裁决；形态与 PolicyReader 返回链接同源）
-           审计 #3 附带：移入 header landmark（axe region 修复，2026-11-12） -->
-      <a
-        data-testid="qa-home-link"
-        class="mb-2 inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-800"
-        href="/"
-        @click="linkNavigate($event, '/')"
-      >
-        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-        返回首页
-      </a>
-      <h1 class="text-2xl font-bold text-slate-900">郑州政策问答</h1>
-      <p class="mt-1 text-sm text-slate-500">
-        公积金 / 医保 / 落户政策，答案带官方原文溯源与时效状态
-      </p>
-    </header>
+  <div class="qa-page min-h-screen bg-slate-50">
+    <!-- 007 顶栏（fixed；含声明条/品牌区/导航/域切换/头像） -->
+    <QaTopBar current-path="/qa" :total="totalCount" />
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <!-- 主区：对话流（_3 主区布局） -->
-      <main class="lg:col-span-8">
-        <ChatStream
-          :initial-question="initialQuestion"
-          :interactive="!degraded"
-          @citations="(r) => {
-            citationsSeen = r.length > 0;
-            if (r.length === 0) { pinnedTurn = null; refs = []; answerText = ''; }
-            else if (pinnedTurn === null) { refs = r; answerText = ''; }
-          }"
-          @answer-finalized="(p) => {
-            citationsSeen = p.has_citations; // 审查 #4：注入清空与 send 清空区分
-            turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text });
-            if (p.aborted) return;
-            if (pinnedTurn === null) { refs = p.refs; answerText = p.answer_text; }
-          }"
-          @citation-locate="onLocate"
-          @degrade-state="(d) => (degraded = d)"
-        />
-      </main>
+    <main class="mx-auto w-full max-w-7xl px-6 pb-16 pt-24">
+      <!-- 007 操作副栏（会话徽章/轮数/清空按钮） -->
+      <QaSubHeader :turn-count="subTurns" @reset="onReset" />
 
-      <!-- 右侧 rail：引用侧栏（_3 右侧 metadata rail 位置；degrade 不渲染） -->
-      <aside v-if="!degraded" class="lg:col-span-4">
-        <div
-          data-testid="qa-citation-rail"
-          class="sticky top-8 rounded-xl bg-white p-4 shadow-sm"
-        >
-          <div class="mb-3 flex items-center gap-2">
-            <span class="material-symbols-outlined text-[20px] text-blue-800">format_quote</span>
-            <h2 class="text-sm font-bold text-slate-800">引用侧栏</h2>
-          </div>
-          <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
+      <div class="grid grid-cols-1 gap-6 py-6 lg:grid-cols-12 chat-area">
+        <!-- 主区：对话流（_3 主区布局；007 7/5 分栏） -->
+        <div class="lg:col-span-7">
+          <ChatStream
+            ref="chatRef"
+            :initial-question="initialQuestion"
+            :interactive="!degraded"
+            @turn-count="(n) => (subTurns = n)"
+            @citations="(r) => {
+              citationsSeen = r.length > 0;
+              if (r.length === 0) { pinnedTurn = null; refs = []; answerText = ''; }
+              else if (pinnedTurn === null) { refs = r; answerText = ''; }
+            }"
+            @answer-finalized="(p) => {
+              citationsSeen = p.has_citations; // 审查 #4：注入清空与 send 清空区分
+              turns.set(p.msg_index, { refs: p.refs, answer_text: p.answer_text });
+              if (p.aborted) return;
+              if (pinnedTurn === null) { refs = p.refs; answerText = p.answer_text; }
+            }"
+            @citation-locate="onLocate"
+            @degrade-state="(d) => (degraded = d)"
+          />
         </div>
-      </aside>
-    </div>
+
+        <!-- 右侧 rail：引用侧栏（_3 右侧 metadata rail 位置；degrade 不渲染） -->
+        <aside v-if="!degraded" class="lg:col-span-5">
+          <div
+            data-testid="qa-citation-rail"
+            class="sticky top-8 rounded-xl bg-white p-4 shadow-sm"
+          >
+            <div class="mb-3 flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px] text-blue-800">format_quote</span>
+              <h2 class="text-sm font-bold text-slate-800">引用侧栏</h2>
+            </div>
+            <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
+          </div>
+        </aside>
+      </div>
+    </main>
   </div>
 </template>
+
+<style lang="css" scoped>
+.chat-area {
+  min-height: calc(100vh - 442px);
+}
+</style>

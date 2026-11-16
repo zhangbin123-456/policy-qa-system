@@ -34,15 +34,18 @@ afterEach(() => {
 });
 
 describe("QaPage 问答页", () => {
-  test("页面结构：标题 + 对话流（ChatStream）+ 引用侧栏（CitationSidebar）", () => {
+  test("页面结构：顶栏（QaTopBar）+ 操作副栏 + 对话流 + 引用侧栏（007 T007）", () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse([])));
     const wrapper = mount(QaPage);
-    expect(wrapper.text()).toContain("郑州政策问答");
+    expect(wrapper.findComponent({ name: "QaTopBar" }).exists()).toBe(true);
+    expect(wrapper.findComponent({ name: "QaSubHeader" }).exists()).toBe(true);
     expect(wrapper.findComponent({ name: "ChatStream" }).exists()).toBe(true);
     const rail = wrapper.find('[data-testid="qa-citation-rail"]');
     expect(rail.exists()).toBe(true);
     expect(rail.text()).toContain("引用侧栏");
     expect(wrapper.findComponent({ name: "CitationSidebar" }).exists()).toBe(true);
+    // 孤岛出口并入顶栏导航：旧「返回首页」链接移除（避免双导航）
+    expect(wrapper.find('[data-testid="qa-home-link"]').exists()).toBe(false);
   });
 
   test("?q= 入口参数：自动填入并提交（契约 §1a）", async () => {
@@ -58,8 +61,11 @@ describe("QaPage 问答页", () => {
     // 真实 history URL（QaPage 挂载后会 replaceState 清 query）
     window.history.replaceState({}, "", "/qa?q=" + encodeURIComponent("租房提取公积金"));
     mount(QaPage);
-    await waitFor(() => fetchMock.mock.calls.length > 0);
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    // 007：QaPage 挂载即 fetch /policies（已收录计数）——/qa 调用按其 URL 筛选
+    await waitFor(() =>
+      fetchMock.mock.calls.some((c) => String((c as unknown[])[0]).includes("/qa")));
+    const qaCall = fetchMock.mock.calls.find((c) => String((c as unknown[])[0]).includes("/qa"));
+    const [, init] = qaCall as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body)).question).toBe("租房提取公积金");
     // 审查 1：提交后 query 被清除（刷新/前进后退不重复付费提问）
     expect(window.location.search).toBe("");
@@ -72,7 +78,8 @@ describe("QaPage 问答页", () => {
     mount(QaPage);
     await flushPromises();
     await sleep(30);
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 007：/policies 计数请求仍会发生——断言无 /qa 请求
+    expect(fetchMock.mock.calls.filter((c) => String((c as unknown[])[0]).includes("/qa"))).toHaveLength(0);
     // 无效问题同样清 query（不留垃圾 URL）
     expect(window.location.search).toBe("");
   });
@@ -83,7 +90,8 @@ describe("QaPage 问答页", () => {
     window.history.replaceState({}, "",
       "/qa?q=" + encodeURIComponent("租房提取") + "&inject_citation=no_marks");
     mount(QaPage);
-    await waitFor(() => fetchMock.mock.calls.length > 0);
+    await waitFor(() =>
+      fetchMock.mock.calls.some((c) => String((c as unknown[])[0]).includes("/qa")));
     // q 已清、inject_citation 保留（ChatStream 惰性读取依赖它）
     expect(window.location.search).toBe("?inject_citation=no_marks");
   });
@@ -95,17 +103,18 @@ describe("QaPage 问答页", () => {
     mount(QaPage);
     await flushPromises();
     await sleep(30);
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 007：/policies 计数请求允许——断言无 /qa 请求
+    expect(fetchMock.mock.calls.filter((c) => String((c as unknown[])[0]).includes("/qa"))).toHaveLength(0);
   });
 
-  test("四轮 #12：/qa 孤岛页出口——「返回首页」链接存在且可用（2026-11-09 用户裁决）", async () => {
+  test("四轮 #12 出口保留：顶栏导航「首页」链接存在且可用（007 并入顶栏，2026-11-16）", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse([])));
     window.history.replaceState({}, "", "/qa");
     // 真实应用由 main.ts 启动时 initRouter（路由单例同步当前 URL）；测试同口径
     const { cleanup } = initRouter();
     try {
       const w = mount(QaPage);
-      const link = w.find('[data-testid="qa-home-link"]');
+      const link = w.find('[data-testid="qa-topbar-nav"]'); // 顶栏导航首项=首页
       expect(link.exists()).toBe(true);
       expect(link.attributes("href")).toBe("/");
       await link.trigger("click");
@@ -124,7 +133,8 @@ describe("QaPage 问答页", () => {
       writable: true,
     });
     mount(QaPage);
-    await waitFor(() => fetchMock.mock.calls.length > 0);
+    await waitFor(() =>
+      fetchMock.mock.calls.some((c) => String((c as unknown[])[0]).includes("/qa")));
     // 恢复真实 location 后检查 cleanup 写出的真实 history URL：
     // 旧夹具（无 pathname）会写成 /undefined——12 条断言全盲，本测试卡住它
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });
