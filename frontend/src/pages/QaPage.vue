@@ -53,6 +53,8 @@ const turns = new Map<number, { refs: CitationRef[]; answer_text: string }>();
 const pinnedTurn = ref<number | null>(null);
 // 审查 #4：本轮是否收到 citations 事件（拒答/无结果流不判缺引用警示）
 const citationsSeen = ref(false);
+// 007 T011：时效对比信息（temporal_guard 事件；对比卡数据源）
+const guardExpired = ref<{ doc_no: string; title: string; status: string; repeal_date: string | null; supersedes: { doc_no: string; title: string } | null }[]>([]);
 
 // ---- 007 T007：顶栏已收录计数 + 副栏轮数 + reset 接线 ----
 const chatRef = ref<InstanceType<typeof ChatStream> | null>(null);
@@ -70,7 +72,7 @@ onMounted(async () => {
   }
 });
 
-/** 清空重置会话（FR-005）：对话流 reset + 侧栏/快照/钉住/轮数全清 */
+/** 清空重置会话（FR-005）：对话流 reset + 侧栏/快照/钉住/轮数/对比卡全清 */
 function onReset(): void {
   chatRef.value?.reset();
   refs.value = [];
@@ -79,6 +81,7 @@ function onReset(): void {
   pinnedTurn.value = null;
   citationsSeen.value = false;
   subTurns.value = 0;
+  guardExpired.value = [];
 }
 
 /** 答案 [n] 点击 → 侧栏定位 + 高亮（FR-002；契约 §2）
@@ -125,6 +128,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
             }"
             @citation-locate="onLocate"
             @degrade-state="(d) => (degraded = d)"
+            @temporal-guard="(e) => (guardExpired = e)"
           />
         </div>
 
@@ -154,7 +158,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
                 核验基准：{{ verifyDate }}
               </span>
             </div>
-            <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" />
+            <CitationSidebar ref="sidebarRef" :refs="refs" :answer_text="citationsSeen || refs.length > 0 ? answerText : ''" :expired="guardExpired" />
           </div>
         </aside>
       </div>

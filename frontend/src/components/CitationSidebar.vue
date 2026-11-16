@@ -12,9 +12,16 @@
  */
 import { computed, onBeforeUnmount, ref } from "vue";
 import CitationEntry from "./CitationEntry.vue";
+import TemporalGuardCard from "./TemporalGuardCard.vue";
 import { checkCitations, type CitationRef } from "../lib/citation-guard";
+import type { TemporalGuardEntry } from "../lib/temporal-guard";
 
-const props = defineProps<{ refs: CitationRef[]; answer_text: string }>();
+const props = defineProps<{
+  refs: CitationRef[];
+  answer_text: string;
+  /** 007 T011：时效对比信息（temporal_guard 事件 expired）；空数组不渲染 */
+  expired?: TemporalGuardEntry[];
+}>();
 
 
 const guard = computed(() => checkCitations({ refs: props.refs, answer_text: props.answer_text }));
@@ -156,6 +163,20 @@ onBeforeUnmount(() => {
         <!-- 007 T009：guard_ok=无警示才显示「核验无误」行（FR-008） -->
         <CitationEntry :entry="r" :guard_ok="!guard.warning" />
       </div>
+    </section>
+
+    <!-- 007 T011：已废止对比卡区（temporal_guard 事件驱动；位于引用分组之后） -->
+    <section
+      v-if="(props.expired ?? []).length > 0"
+      data-testid="temporal-guard-section"
+      class="flex flex-col gap-2"
+      aria-label="时效陷阱拦截"
+    >
+      <TemporalGuardCard
+        v-for="(e, i) in props.expired"
+        :key="`${e.doc_no}-${i}`"
+        :entry="e"
+      />
     </section>
   </div>
 </template>

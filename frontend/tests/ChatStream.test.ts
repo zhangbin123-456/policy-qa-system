@@ -611,3 +611,64 @@ describe("ChatStream 007 reset 与 turn-count", () => {
     expect(cites[cites.length - 1][0]).toEqual([]);
   });
 });
+
+// ---- 007 T011 temporal_guard 事件消费（FR-010/012） ----
+
+describe("ChatStream 007 temporal_guard 消费", () => {
+  const expired = [
+    {
+      doc_no: "郑政办〔2021〕45号",
+      title: "郑州住房公积金提取管理暂行规定",
+      status: "已废止",
+      repeal_date: "2023-12-31",
+      supersedes: {
+        doc_no: "郑公积金〔2023〕18号",
+        title: "郑州住房公积金提取管理办法实施细则",
+      },
+    },
+  ];
+
+  test("temporal_guard 事件上抛 expired 数组（慢流夹具：citations→temporal_guard→done）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "旧规已废止 [1]。" },
+      { type: "citations", refs: [{ n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "现行文件", clause: null, excerpt: null, validity_status: "现行有效", source_url: "", issuing_org: null, publish_date: null }] },
+      { type: "temporal_guard", expired },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "2021年旧规额度还执行吗");
+    await waitFor(() => (wrapper.emitted("temporal-guard") ?? []).length > 0);
+    const payloads = wrapper.emitted("temporal-guard") ?? [];
+    expect(payloads[payloads.length - 1][0]).toEqual(expired);
+  });
+
+  test("新一问发送时 temporal-guard 上抛空数组（对比卡清空，不残留上一轮）", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call++;
+      return sse(call === 1
+        ? [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "旧规 [1]。" },
+            { type: "citations", refs: [] },
+            { type: "temporal_guard", expired },
+            { type: "done", latency_ms: 1 },
+          ]
+        : [
+            { type: "start", session_id: "s" },
+            { type: "delta", text: "新答案。" },
+            { type: "citations", refs: [] },
+            { type: "done", latency_ms: 1 },
+          ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "旧规问题");
+    await waitFor(() => (wrapper.emitted("temporal-guard") ?? []).length > 0);
+    await ask(wrapper, "现行问题");
+    await waitFor(() => (wrapper.emitted("temporal-guard") ?? []).length > 1);
+    const payloads = wrapper.emitted("temporal-guard") ?? [];
+    // 序列：第一问发送清空 [] → 第一轮 expired → 第二问发送清空 []
+    // 第二问发送时立即清空（citations 同口径，审查 #6 行为对齐）
+    expect(payloads[payloads.length - 1][0]).toEqual([]);
+  });
+});

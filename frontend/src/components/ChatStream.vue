@@ -54,6 +54,9 @@ const emit = defineEmits<{
   "degrade-state": [degraded: boolean];
   /** 007 T006（FR-003）：会话轮数上抛（= user 消息数，含进行中）——副栏徽章 */
   "turn-count": [count: number];
+  /** 007 T011（FR-010/012）：时效对比信息上抛（temporal_guard 事件 expired 数组；
+   *  新一问/清空时上抛空数组——QaPage 对比卡联动） */
+  "temporal-guard": [expired: { doc_no: string; title: string; status: string; repeal_date: string | null; supersedes: { doc_no: string; title: string } | null }[]];
 }>();
 
 interface PolicyValidityCard {
@@ -232,6 +235,7 @@ function reset(): void {
   citationsReceived.value = false;
   lastFinalizedIndex = -1;
   emit("citations", []); // 侧栏联动清空（审查 #6 同口径）
+  emit("temporal-guard", []); // 007 T011：对比卡联动清空
   emit("turn-count", 0);
   emit("degrade-state", false);
 }
@@ -285,6 +289,13 @@ function handleEvent(ev: Record<string, unknown>): void {
       maybeFinalize();
       break;
     }
+    case "temporal_guard":
+      // 007 T011：契约 v1.6 事件——expired 上抛（对比卡数据源；不参与打字机）
+      emit("temporal-guard", (ev.expired ?? []) as {
+        doc_no: string; title: string; status: string; repeal_date: string | null;
+        supersedes: { doc_no: string; title: string } | null;
+      }[]);
+      break;
     case "disclaimer":
       disclaimers.value.push(String(ev.text ?? ""));
       break;
@@ -321,6 +332,7 @@ async function send(): Promise<void> {
   citationsReceived.value = false;
   emit("degrade-state", false); // 新一问开始：侧栏恢复可用
   emit("citations", []); // 审查 #6：立即清空侧栏（旧条目不残留到生成期）
+  emit("temporal-guard", []); // 007 T011：对比卡同口径清空（上一轮不残留）
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;

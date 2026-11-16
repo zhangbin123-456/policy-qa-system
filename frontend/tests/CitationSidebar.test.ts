@@ -183,3 +183,35 @@ describe("CitationSidebar 007 guard_ok 透传", () => {
     expect(entry.props("guard_ok")).toBe(false);
   });
 });
+
+// ---- 007 T011 expired prop 对比卡渲染（FR-010/012） ----
+
+describe("CitationSidebar 007 已废止对比卡", () => {
+  const expired = [
+    {
+      doc_no: "郑政办〔2021〕45号",
+      title: "郑州住房公积金提取管理暂行规定",
+      status: "已废止",
+      repeal_date: "2023-12-31",
+      supersedes: null,
+    },
+  ];
+
+  test("expired 非空 → 渲染 TemporalGuardCard 列表（位于引用分组之后）", () => {
+    const wrapper = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]", expired },
+    });
+    const cards = wrapper.findAll('[data-testid="temporal-guard-card"]');
+    expect(cards).toHaveLength(1);
+    expect(cards[0].text()).toContain("郑州住房公积金提取管理暂行规定");
+  });
+
+  test("expired 空/未传 → 不渲染对比卡", () => {
+    const w1 = mount(CitationSidebar, {
+      props: { refs: [ref()], answer_text: "结论 [1]", expired: [] },
+    });
+    expect(w1.find('[data-testid="temporal-guard-card"]').exists()).toBe(false);
+    const w2 = mount(CitationSidebar, { props: { refs: [], answer_text: "" } });
+    expect(w2.find('[data-testid="temporal-guard-card"]').exists()).toBe(false);
+  });
+});
