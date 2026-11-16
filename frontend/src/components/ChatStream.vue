@@ -558,11 +558,12 @@ async function send(): Promise<void> {
                 :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
                 @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
               />
-              <!-- 007 T012：每条回复内嵌非官方声明小条（FR-016） -->
+              <!-- 007 T012：每条回复内嵌非官方声明小条（FR-016）；
+                   text-slate-600：slate-500 on slate-100 仅 4.2:1，不达 AA（axe 实测） -->
               <div
                 v-if="msg.text"
                 data-testid="qa-msg-disclaimer"
-                class="mt-2 flex items-start gap-1.5 rounded bg-slate-100 px-2.5 py-1.5 text-xs leading-relaxed text-slate-500"
+                class="mt-2 flex items-start gap-1.5 rounded bg-slate-100 px-2.5 py-1.5 text-xs leading-relaxed text-slate-600"
               >
                 <span class="material-symbols-outlined mt-0.5 shrink-0 text-[14px]" aria-hidden="true">
                   policy
@@ -725,7 +726,8 @@ async function send(): Promise<void> {
         ></textarea>
       </div>
       <div class="flex items-center justify-between pt-2">
-        <span data-testid="qa-char-count" class="font-mono text-xs text-slate-400">
+        <!-- text-slate-500：slate-400 on white 仅 2.63:1，axe serious（LEARNINGS 004 EP 表头同款） -->
+        <span data-testid="qa-char-count" class="font-mono text-xs text-slate-500">
           {{ input.length }} / {{ MAX_CHARS }} 字 · Shift+Enter 换行 · Enter 发送
         </span>
         <button
