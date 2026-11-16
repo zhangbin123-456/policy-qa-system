@@ -18,6 +18,7 @@
 import { computed, ref, onBeforeUnmount, onMounted } from "vue";
 import CitationMarkdown from "./CitationMarkdown";
 import { checkCitations, extractMarks, type CitationRef } from "../lib/citation-guard";
+import { officialLinks, type OfficialLink } from "../config/official-links";
 import {
   injectionMode,
   isInjectionEnabled,
@@ -77,6 +78,46 @@ interface Msg {
   refs: CitationRef[];
   /** 006 T014：消息时间戳（创建时生成，设计图对话流同款展示） */
   ts: string;
+  /** 007 T013：done 事件 latency_ms（服务端真实耗时）；error/degrade 轮为 null */
+  latency_ms: number | null;
+  /** 007 T013：本地反馈态（clarify Q2：选中态高亮，刷新即失，不上传不存储） */
+  feedback: { helpful: boolean; inaccurate: boolean } | null;
+  /** 007 T013：citations 事件 domains（官方入口按域映射，research R2/R3） */
+  domains: string[];
+}
+
+/** 007 T013：域 → 官方机构映射（research R3：复用 official-links 实测链接，
+ *  006 T004 已 curl 可达性核验） */
+const DOMAIN_ORG: Record<string, OfficialLink> = {
+  公积金: officialLinks[0],
+  医保: officialLinks[1],
+  落户: officialLinks[2],
+};
+/** 市政府门户（郑好办政务入口，次按钮固定） */
+const GOV_PORTAL = officialLinks[3];
+
+/** 007 T013：服务端真实耗时格式化（done 事件 latency_ms，research R5） */
+function fmtLatency(ms: number): string {
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
+/** 007 T013：本地反馈态切换（clarify Q2：不发起任何请求） */
+function toggleFeedback(idx: number, kind: "helpful" | "inaccurate"): void {
+  const msg = messages.value[idx];
+  if (!msg || msg.role !== "assistant") return;
+  const fb = msg.feedback ?? { helpful: false, inaccurate: false };
+  if (kind === "helpful") fb.helpful = !fb.helpful;
+  else fb.inaccurate = !fb.inaccurate;
+  msg.feedback = fb;
+}
+
+/** 007 T013：复制回复（剪贴板不可用时静默降级——本地反馈语义，不阻塞） */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // no-op
+  }
 }
 
 const TICK_MS = 15;
@@ -281,7 +322,11 @@ function handleEvent(ev: Record<string, unknown>): void {
       // T007：refs 快照绑定到当前 assistant 消息（多轮各答各用，不串）
       {
         const last = messages.value[messages.value.length - 1];
-        if (last && last.role === "assistant") last.refs = refs.value;
+        if (last && last.role === "assistant") {
+          last.refs = refs.value;
+          // 007 T013：domains 绑定（官方入口按域；契约 v1.6）
+          last.domains = (ev.domains as string[]) ?? [];
+        }
       }
       citationsReceived.value = true;
       emit("citations", refs.value);
@@ -310,7 +355,13 @@ function handleEvent(ev: Record<string, unknown>): void {
       errorMsg.value = String(ev.message ?? "");
       break;
     case "done":
-    default:
+      // 007 T013：done 事件 latency_ms 绑定当轮（反馈栏真实耗时，research R5）
+      {
+        const last = messages.value[messages.value.length - 1];
+        if (last && last.role === "assistant") {
+          last.latency_ms = Number(ev.latency_ms ?? 0);
+        }
+      }
       break;
   }
 }
@@ -336,8 +387,14 @@ async function send(): Promise<void> {
   streaming.value = true;
   typingShown.value = "";
   pending.length = 0;
-  messages.value.push({ role: "user", text: q, refs: [], ts: nowHms() });
-  messages.value.push({ role: "assistant", text: "", refs: [], ts: nowHms() });
+  messages.value.push({
+    role: "user", text: q, refs: [], ts: nowHms(),
+    latency_ms: null, feedback: null, domains: [],
+  });
+  messages.value.push({
+    role: "assistant", text: "", refs: [], ts: nowHms(),
+    latency_ms: null, feedback: null, domains: [],
+  });
   input.value = "";
   // 007 T006：轮数=user 消息数（含进行中一问）
   emit("turn-count", messages.value.filter((m) => m.role === "user").length);
@@ -429,7 +486,7 @@ async function send(): Promise<void> {
             <span class="material-symbols-outlined text-[18px]">neurology</span>
           </div>
           <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <!-- 模型徽章头 -->
+            <!-- 模型徽章头 + 流式状态徽章（007 T012，FR-013） -->
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-sm font-bold text-[#1E40AF]">郑州政策研判模型</span>
@@ -437,17 +494,29 @@ async function send(): Promise<void> {
                   RAG 检索增强
                 </span>
               </div>
-              <div
-                v-if="msg.refs.length > 0"
-                class="flex items-center gap-1 text-xs text-slate-500"
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-[#00563A]" aria-hidden="true"></span>
-                <span data-testid="qa-hit-count">深度溯源命中 {{ msg.refs.length }} 项规程</span>
+              <div class="flex items-center gap-2">
+                <div
+                  v-if="msg.refs.length > 0"
+                  class="flex items-center gap-1 text-xs text-slate-500"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-[#00563A]" aria-hidden="true"></span>
+                  <span data-testid="qa-hit-count">深度溯源命中 {{ msg.refs.length }} 项规程</span>
+                </div>
+                <span
+                  v-if="i === messages.length - 1 && streaming"
+                  data-testid="qa-streaming-badge"
+                  class="flex items-center gap-1 font-mono text-xs text-[#006398]"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-[#006398] animate-ping" aria-hidden="true"></span>
+                  正在流式生成
+                </span>
               </div>
             </div>
+            <!-- 007 T012：结论先行块灰底 banner（code.html 渲染效果，research R8；
+                 DESIGN.md §StreamingQAStream 同步修订见 T017） -->
             <div
               data-testid="qa-conclusion"
-              class="rounded-xl rounded-tl-none bg-white p-4 shadow-md"
+              class="rounded-xl rounded-tl-none bg-slate-50 p-4 shadow-sm"
             >
               <!-- 结论先行 banner（设计图 Key Takeaways：lightbulb + label；
                    空消息（degrade 等无生成内容场景）不显示） -->
@@ -461,17 +530,102 @@ async function send(): Promise<void> {
                 <span class="text-sm font-bold text-[#1E40AF]">核心结论先行</span>
               </div>
               <!-- LEARNINGS：显示源由 typingActive 驱动——打字机中显示原文，
-                   排空完成后切换 CitationMarkdown 结构化渲染（003 T006） -->
+                   排空完成后切换 CitationMarkdown 结构化渲染（003 T006）；
+                   007 T012：打字机光标方块（FR-013） -->
               <span
                 v-if="i === messages.length - 1 && (streaming || typingActive)"
                 class="font-semibold text-slate-900"
-              >{{ typingShown }}</span>
+              >{{ typingShown }}<span
+                v-if="typingActive"
+                data-testid="qa-typing-cursor"
+                class="ml-0.5 inline-block h-4 w-2 bg-[#1E40AF] animate-pulse"
+                aria-hidden="true"
+              ></span></span>
               <CitationMarkdown
                 v-else
                 :text="msg.text"
                 :bad-refs="(props.interactive ?? true) ? badRefsOf(msg) : extractMarks(msg.text)"
                 @citation-locate="(p) => emit('citation-locate', { n: p.n, msg_index: i })"
               />
+              <!-- 007 T012：每条回复内嵌非官方声明小条（FR-016） -->
+              <div
+                v-if="msg.text"
+                data-testid="qa-msg-disclaimer"
+                class="mt-2 flex items-start gap-1.5 rounded bg-slate-100 px-2.5 py-1.5 text-xs leading-relaxed text-slate-500"
+              >
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[14px]" aria-hidden="true">
+                  policy
+                </span>
+                <span>{{ SITE_DISCLAIMER }}</span>
+              </div>
+            </div>
+            <!-- 007 T013：反馈栏（FR-014）——完成且非中断轮才渲染 -->
+            <div
+              v-if="!streaming && msg.text && msg.latency_ms !== null && !(i === messages.length - 1 && errorMsg)"
+              data-testid="qa-feedback"
+              class="flex items-center justify-between px-1 text-xs text-slate-500"
+            >
+              <div class="flex items-center gap-3">
+                <button
+                  data-testid="qa-feedback-copy"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-[#1E40AF]"
+                  @click="copyText(msg.text)"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                  复制回复
+                </button>
+                <button
+                  data-testid="qa-feedback-helpful"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-[#1E40AF]"
+                  :class="msg.feedback?.helpful ? 'text-emerald-600' : ''"
+                  @click="toggleFeedback(i, 'helpful')"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">thumb_up</span>
+                  有帮助
+                </button>
+                <button
+                  data-testid="qa-feedback-inaccurate"
+                  type="button"
+                  class="flex items-center gap-1 hover:text-red-700"
+                  :class="msg.feedback?.inaccurate ? 'text-red-600' : ''"
+                  @click="toggleFeedback(i, 'inaccurate')"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">thumb_down</span>
+                  有出入
+                </button>
+              </div>
+              <span class="font-mono">
+                响应耗时 {{ fmtLatency(msg.latency_ms) }} · 检索片段 {{ msg.refs.length }} 条
+              </span>
+            </div>
+            <!-- 007 T013：官方办理入口（FR-015）——按答案域映射 official-links -->
+            <div
+              v-if="msg.domains.length > 0 && msg.latency_ms !== null && !(i === messages.length - 1 && errorMsg)"
+              data-testid="qa-official-entry"
+              class="flex flex-wrap gap-2"
+            >
+              <a
+                v-for="d in msg.domains"
+                :key="d"
+                :href="DOMAIN_ORG[d]?.url ?? GOV_PORTAL.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="flex items-center gap-1 rounded bg-[#1E40AF] px-3 py-1.5 text-xs text-white hover:opacity-90"
+              >
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">touch_app</span>
+                {{ DOMAIN_ORG[d]?.name ?? GOV_PORTAL.name }} 在线办理入口
+              </a>
+              <a
+                :href="GOV_PORTAL.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="flex items-center gap-1 rounded bg-slate-100 px-3 py-1.5 text-xs text-[#1E40AF] hover:bg-slate-200"
+              >
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">open_in_new</span>
+                郑州市人民政府 · 郑好办政务入口
+              </a>
             </div>
           </div>
         </div>
@@ -479,7 +633,7 @@ async function send(): Promise<void> {
       <div
         v-if="messages.length === 0"
         data-testid="qa-conclusion"
-        class="rounded-xl bg-white p-4 font-semibold text-slate-900 shadow-md"
+        class="rounded-xl bg-slate-50 p-4 font-semibold text-slate-900 shadow-sm"
       >
         <span class="font-normal text-slate-500">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
       </div>
@@ -509,15 +663,16 @@ async function send(): Promise<void> {
       {{ errorMsg }}
     </div>
 
-    <!-- 底部免责声明层（DESIGN.md Bottom Layer：Slate-500 muted；常驻容器） -->
+    <!-- 007 T012：disclaimer 事件警示块（SSE 时效/无把握提示；无事件不渲染。
+         站点常驻免责已改为每条回复内嵌小条（FR-016），原常驻容器移除） -->
     <div
+      v-if="disclaimers.length > 0"
       data-testid="qa-disclaimer"
-      class="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-slate-500"
+      class="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-amber-700"
     >
       <span class="material-symbols-outlined mt-0.5 shrink-0 text-[20px]">shield</span>
       <div class="space-y-1 text-sm leading-relaxed">
-        <p v-for="(d, i) in disclaimers" :key="i" class="text-amber-700">{{ d }}</p>
-        <p>{{ SITE_DISCLAIMER }}</p>
+        <p v-for="(d, i) in disclaimers" :key="i">{{ d }}</p>
       </div>
     </div>
 

@@ -77,21 +77,18 @@ describe("四轮审查修复（2026-11-09）", () => {
 });
 
 describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
-  test("渲染结论先行块（蓝色左边线）+ 免责声明层；分点合成区占位已移除（003 侧栏取代）", () => {
+  test("渲染结论先行块（007 灰底 banner）+ 空态提示；常驻免责容器已移除（改为回复内嵌）", () => {
     const wrapper = mountWith([]);
     const conclusion = wrapper.find('[data-testid="qa-conclusion"]');
     expect(conclusion.exists()).toBe(true);
-    // 006 T014：形态对齐 ai/code.html——蓝色左边线 → 白卡（banner 断言见
-    // 「对话流形态对齐」describe；本测试为空态场景）
+    // 007 T012：结论先行块灰底 banner（code.html 渲染效果，research R8）
+    expect(conclusion.classes()).toContain("bg-slate-50");
     expect(conclusion.classes()).not.toContain("border-l-4");
     expect(conclusion.text()).toContain("输入问题开始查询");
     // T006：002 的引用来源占位块移除，引用清单归 003 侧栏（QaPage 组装）
     expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(false);
-    const disclaimer = wrapper.find('[data-testid="qa-disclaimer"]');
-    expect(disclaimer.exists()).toBe(true);
-    expect(disclaimer.text()).toContain(
-      "本回答基于郑州市现行公开规范性文件生成",
-    );
+    // 007 T012：常驻免责容器移除（内嵌声明见「对话流形态对齐」describe）
+    expect(wrapper.find('[data-testid="qa-disclaimer"]').exists()).toBe(false);
   });
 
   test("输入框 200 字符限制 + 占位示例问法", () => {
@@ -670,5 +667,165 @@ describe("ChatStream 007 temporal_guard 消费", () => {
     // 序列：第一问发送清空 [] → 第一轮 expired → 第二问发送清空 []
     // 第二问发送时立即清空（citations 同口径，审查 #6 行为对齐）
     expect(payloads[payloads.length - 1][0]).toEqual([]);
+  });
+});
+
+// ---- 007 T012 流式徽章/打字光标/灰底 banner/内嵌声明（FR-013/016/017） ----
+
+describe("ChatStream 007 对话流增强", () => {
+  test("流式生成中：AI 回复头部显示「正在流式生成」徽章；完成后消失", async () => {
+    let resolveStream: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Promise<Response>((r) => { resolveStream = r; })));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "租房提取");
+    // 流挂起中（streaming=true）→ 徽章可见
+    await waitFor(() => wrapper.find('[data-testid="qa-streaming-badge"]').exists());
+    expect(wrapper.text()).toContain("正在流式生成");
+    resolveStream(sse([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]));
+    await waitFor(() => wrapper.text().includes("答案 [1]"));
+    await waitFor(() => !wrapper.find('[data-testid="qa-streaming-badge"]').exists());
+  });
+
+  test("打字机进行中显示打字光标方块；排空完成后消失", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    // 打字机排空后光标消失（流快于打字机——此时已完成）
+    await waitFor(() => wrapper.text().includes("答案"));
+    await sleep(200);
+    expect(wrapper.find('[data-testid="qa-typing-cursor"]').exists()).toBe(false);
+  });
+
+  test("每条 AI 回复内嵌非官方声明小条（SITE_DISCLAIMER 文案）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs: [] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.findAll('[data-testid="qa-msg-disclaimer"]').length > 0);
+    const items = wrapper.findAll('[data-testid="qa-msg-disclaimer"]');
+    expect(items[0].text()).toContain("本回答基于郑州市现行公开规范性文件生成");
+  });
+
+  test("空态/生成中不渲染内嵌声明（无回复内容无可声明对象）", async () => {
+    const wrapper = mountWith([]);
+    expect(wrapper.find('[data-testid="qa-msg-disclaimer"]').exists()).toBe(false);
+  });
+});
+
+// ---- 007 T013 反馈栏/响应耗时/官方入口（FR-014/015） ----
+
+describe("ChatStream 007 反馈栏与官方入口", () => {
+  const refs = [
+    { n: 1, policy_doc_no: "郑公积金〔2023〕18号", title: "测试文件", clause: null, excerpt: null, validity_status: "现行有效", source_url: "https://example.com", issuing_org: null, publish_date: null },
+  ];
+
+  test("回答完成后：反馈栏显示真实耗时（done latency_ms）与真实片段数（refs.length）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1180 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-feedback"]').exists());
+    const bar = wrapper.find('[data-testid="qa-feedback"]');
+    expect(bar.text()).toContain("响应耗时 1.18s");
+    expect(bar.text()).toContain("检索片段 1 条");
+  });
+
+  test("反馈按钮：有帮助/有出入仅本地选中态切换，无任何网络请求", async () => {
+    let extraFetch = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      extraFetch++;
+      return sse([
+        { type: "start", session_id: "s" },
+        { type: "delta", text: "答案 [1]" },
+        { type: "citations", refs },
+        { type: "done", latency_ms: 1 },
+      ]);
+    }));
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-feedback"]').exists());
+    const before = extraFetch;
+    const helpful = wrapper.find('[data-testid="qa-feedback-helpful"]');
+    await helpful.trigger("click");
+    expect(helpful.classes().join(" ")).toContain("text-emerald-600");
+    await wrapper.find('[data-testid="qa-feedback-inaccurate"]').trigger("click");
+    expect(extraFetch).toBe(before); // 无新请求（clarify Q2 本地反馈）
+  });
+
+  test("官方入口：按 citations domains 映射机构（公积金→公积金中心+市政府）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs, domains: ["公积金"] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "租房提取");
+    await waitFor(() => wrapper.find('[data-testid="qa-official-entry"]').exists());
+    const links = wrapper.findAll('[data-testid="qa-official-entry"] a');
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    expect(wrapper.text()).toContain("郑州住房公积金管理中心");
+    expect(wrapper.text()).toContain("郑好办政务入口");
+  });
+
+  test("官方入口：医保域 → 医保局入口（不出现公积金中心）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs, domains: ["医保"] },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "门诊报销");
+    await waitFor(() => wrapper.find('[data-testid="qa-official-entry"]').exists());
+    expect(wrapper.text()).toContain("郑州市医疗保障局");
+    expect(wrapper.text()).not.toContain("郑州住房公积金管理中心");
+  });
+
+  test("中断流（error）不渲染反馈栏（无完整答复无可反馈对象）", async () => {
+    const wrapper = mountWith([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "部分内容" },
+      { type: "error", message: "连接失败" },
+      { type: "done", latency_ms: 1 },
+    ]);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.text().includes("连接失败"));
+    expect(wrapper.find('[data-testid="qa-feedback"]').exists()).toBe(false);
+  });
+
+  test("复制回复：写入剪贴板", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      { type: "start", session_id: "s" },
+      { type: "delta", text: "答案 [1]" },
+      { type: "citations", refs },
+      { type: "done", latency_ms: 1 },
+    ])));
+    const nav = navigator;
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const wrapper = mount(ChatStream);
+    await ask(wrapper, "问题");
+    await waitFor(() => wrapper.find('[data-testid="qa-feedback-copy"]').exists());
+    await wrapper.find('[data-testid="qa-feedback-copy"]').trigger("click");
+    expect(writeText).toHaveBeenCalledWith("答案 [1]");
+    Object.defineProperty(navigator, "clipboard", { value: nav.clipboard, configurable: true });
   });
 });
