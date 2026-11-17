@@ -137,7 +137,7 @@ function goSubcategory(word: string): void {
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-6 pb-16 pt-44">
+    <main class="mx-auto max-w-7xl px-6 pb-16 pt-44" style="padding-bottom: 0;">
       <!-- hero：标题 + 副标 + 热搜快捷按钮 + 大搜索框（对齐 _1） -->
       <section class="flex flex-col items-center text-center">
         <h1 class="text-[36px] font-bold tracking-tight text-slate-900">

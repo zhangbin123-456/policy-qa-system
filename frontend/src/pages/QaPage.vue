@@ -99,7 +99,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 </script>
 
 <template>
-  <div class="qa-page min-h-screen bg-slate-50">
+  <div class="qa-page bg-slate-50">
     <!-- 007 顶栏（fixed；含声明条/品牌区/导航/域切换/头像） -->
     <QaTopBar current-path="/qa" :total="totalCount" />
 
@@ -107,7 +107,7 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
       <!-- 007 操作副栏（会话徽章/轮数/清空按钮） -->
       <QaSubHeader :turn-count="subTurns" @reset="onReset" />
 
-      <div class="grid grid-cols-1 gap-6 py-6 lg:grid-cols-12 chat-area">
+      <div class="grid grid-cols-1 gap-6 py-6 lg:grid-cols-12">
         <!-- 主区：对话流（_3 主区布局；007 7/5 分栏） -->
         <div class="lg:col-span-7">
           <ChatStream
@@ -142,18 +142,18 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <div
-                  class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-800"
+                  class="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 text-blue-800"
                   aria-hidden="true"
                 >
-                  <span class="material-symbols-outlined text-[20px]">fact_check</span>
+                  <span class="material-symbols-outlined text-[24px]">fact_check</span>
                 </div>
                 <div>
-                  <h2 class="text-sm font-bold text-slate-900">引用溯源与时效审核中心</h2>
+                  <h2 class="text-m font-bold text-slate-900">引用溯源与时效审核中心</h2>
                   <p class="text-xs text-slate-500">条款级溯源 · 时效状态核验</p>
                 </div>
               </div>
               <span
-                class="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700"
+                class="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-600"
               >
                 核验基准：{{ verifyDate }}
               </span>
@@ -167,7 +167,5 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 </template>
 
 <style lang="css" scoped>
-.chat-area {
-  min-height: calc(100vh - 442px);
-}
+
 </style>

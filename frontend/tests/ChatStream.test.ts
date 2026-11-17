@@ -537,7 +537,7 @@ describe("006 T014 对话流形态对齐 ai/code.html", () => {
     expect(wrapper.text()).toContain("done_all");
   });
 
-  test("AI 消息：neurology 头像 + 模型徽章头（诚实口径无虚构版本号）+ 命中状态点", async () => {
+  test("AI 消息：smart_toy 头像 + 模型徽章头（诚实口径无虚构版本号）+ 命中状态点", async () => {
     const wrapper = mountWith([
       { type: "start", session_id: "s" },
       { type: "delta", text: "答案 [1]" },

@@ -500,10 +500,10 @@ async function send(): Promise<void> {
              深度溯源命中状态点 + 结论先行块） -->
         <div v-else class="flex items-start gap-2 pr-2">
           <div
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1E40AF] text-white shadow-md"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1E40AF] text-white shadow-md"
             aria-hidden="true"
           >
-            <span class="material-symbols-outlined text-[18px]">neurology</span>
+            <span class="material-symbols-outlined text-[18px]">smart_toy</span>
           </div>
           <div data-testid="qa-ai-block" class="flex min-w-0 flex-1 flex-col gap-2">
             <!-- 模型徽章头 + 流式状态徽章（007 T012，FR-013） -->
@@ -657,10 +657,31 @@ async function send(): Promise<void> {
       <div
         v-if="messages.length === 0"
         data-testid="qa-conclusion"
-        class="rounded-xl bg-slate-50 p-4 font-semibold text-slate-900 shadow-sm"
+        class="rounded-xl bg-slate-50 p-4 shadow-sm"
       >
-        <span class="font-normal text-slate-500">输入问题开始查询（如：租房提取公积金需要什么材料）</span>
-      </div>
+        <div class="mb-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <div
+                  class="flex h-12 w-12 items-center justify-center rounded-lg bg-[#1E40AF] text-white"
+                  aria-hidden="true"
+                >
+                  <span class="material-symbols-outlined text-[40px]">smart_toy</span>
+                </div>
+                <div>
+                  <h2 class="text-m font-bold text-slate-900">郑州民生政策智能研判助手</h2>
+                  <p class="text-xs text-slate-500">郑州住房公积金管理中心 · 医保局 · 市公安局官方文件基准</p>
+                </div>
+              </div>
+              <span
+                class="flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700"
+              >
+             <span class="h-1.5 w-1.5 rounded-full bg-[#007a55]"></span> 实时就绪
+              </span>
+            </div>
+          <div class="mb-4 mt-2 text-sm leading-relaxed text-slate-500">
+            您好！我是郑州民生政策研判助手。已为您同步接入郑州现行红头规章知识库，坚持“结论先行、逐句溯源、废止拦截”。您可以在下方直接提出社保、医保、落户、公积金等政策疑问，或点击精选推荐开始研判。
+          </div>
+        </div>
     </div>
 
     <!-- 降级卡片（001 契约 §4） -->
@@ -675,7 +696,7 @@ async function send(): Promise<void> {
         :key="c.doc_no"
         class="flex items-center gap-2 border-t border-slate-100 py-2 text-sm"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+        <span class="h-1.5 w-1.5 rounded-border bg-emerald-500"></span>
         <span class="font-mono">{{ c.doc_no }}</span>
         <span class="flex-1">{{ c.title }}</span>
         <a :href="c.source_url" target="_blank" rel="noopener" class="text-sky-700">原文</a>
@@ -729,9 +750,6 @@ async function send(): Promise<void> {
       <!-- 多行输入（FR-019：Shift+Enter 换行、Enter 发送；内层灰底分层） -->
       <div data-testid="qa-input-inner" class="flex flex-col rounded-lg bg-slate-50 p-2.5">
         <div class="flex items-start gap-2">
-          <span class="material-symbols-outlined ml-1 mt-1 text-[20px] text-slate-500" aria-hidden="true">
-            search_spark
-          </span>
           <textarea
             v-model="input"
             data-testid="qa-input"
@@ -763,3 +781,9 @@ async function send(): Promise<void> {
     </div>
   </div>
 </template>
+
+<style lang="css" scoped>
+.rounded-border {
+  border-radius: 10px;
+}
+</style>

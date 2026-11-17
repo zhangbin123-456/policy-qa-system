@@ -137,9 +137,21 @@ onBeforeUnmount(() => {
     <div
       v-if="groups.length === 0 && !guard.warning"
       data-testid="citation-empty"
-      class="rounded-xl bg-white p-4 text-sm text-slate-500 shadow-sm md:bg-transparent md:p-0 md:shadow-none"
+      class="rounded-xl bg-white p-4 text-slate-500 shadow-sm md:bg-transparent md:p-0 md:shadow-none"
     >
-      引用来源将在回答完成后显示
+      <div class="bg-slate-50 flex flex-col items-center justify-center text-center rounded-xl border px-12 py-12 border-slate-200 flex-1">
+          <div class="rounded-lg bg-[#1E40AF] text-white w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center text-primary shadow-sm mb-1">
+            <span class="material-symbols-outlined text-[26px]">manage_search</span>
+          </div>
+          <h2 class="text-m font-bold text-slate-900 py-4">等待提问触发溯源引擎</h2>
+          <p class="text-xs gap-1.5 py-2">
+            当您在左侧发起咨询后，本面板将自动展示 AI 所引用政策的红头文号、条款原文切片及现行生效期号。
+          </p>
+          <div class="text-sm inline-flex items-center gap-1.5 px-3 py-1 mt-1">
+            <span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+            引擎待命中 · 随时响应召回
+          </div>
+        </div>
     </div>
 
     <!-- 分组条目（组头=政策标题+文号） -->

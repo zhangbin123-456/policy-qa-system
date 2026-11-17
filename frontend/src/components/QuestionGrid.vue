@@ -46,7 +46,7 @@ function typeLabel(q: DemoQuestion): string {
 <template>
   <section aria-labelledby="question-grid-title">
     <h2 id="question-grid-title" class="text-2xl font-bold text-slate-900">
-      面试演示与系统必答高频问题集锦
+      系统必答高频问题集锦
     </h2>
     <p class="mt-1 text-sm text-slate-500">
       包含 20 条典型基准研判用例，涵盖复杂约束提取、比例计算及已废止政策对抗陷阱拦截。
