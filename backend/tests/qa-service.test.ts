@@ -351,7 +351,7 @@ describe("qa-service 追问链", () => {
     expect(classified).toEqual([false, true]);
   });
 
-  test("追问时检索查询用当前问题（历史只进生成上下文，spec 业务流程 §3）", async () => {
+  test("追问时检索查询用「历史最后一问+当前问」增强（2026-11-20 用户裁决：裸追问检索得分低走阈值兜底）", async () => {
     const queries: string[] = [];
     const store = new SessionStore();
     const deps = makeDeps({
@@ -371,7 +371,7 @@ describe("qa-service 追问链", () => {
     await collect(svc, "那离职后呢？", "s2");
     expect(queries).toHaveLength(2);
     expect(queries[0]).toBe("租房提取公积金需要什么材料");
-    expect(queries[1]).toBe("那离职后呢？"); // 不并历史（AC-F1-04 回归）
+    expect(queries[1]).toBe("租房提取公积金需要什么材料 那离职后呢？"); // 增强检索词
   });
 
   test("生成上下文含历史原文（原文拼接不做改写）", async () => {

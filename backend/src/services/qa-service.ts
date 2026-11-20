@@ -273,6 +273,10 @@ export class QaService {
     }
     const isFollowup = cls.is_followup && turns.length > 0;
     const ctx = isFollowup ? historyText(turns) : null;
+    // 2026-11-20 用户裁决：追问检索词用「历史最后一问 + 当前问」增强——
+    // 裸追问（省略主语短句）向量检索得分低，会误走阈值兜底（真栈实测 0.366 < 0.43）
+    const retrieveQ =
+      isFollowup ? `${turns[turns.length - 1].question} ${q}` : q;
 
     // 3) 检索 + 生成（单域一段；跨域按域分别回答、各自注明依据，FR-002）
     // 2026-11-07 裁决：跨域聚合根治——citations 单次 + n 全局连续 +
@@ -282,7 +286,7 @@ export class QaService {
     const answers: string[] = [];
     const allHits: RetrieverResult[] = [];
     for (const domain of domains) {
-      const gen = this.answerDomain(q, domain, ctx, signal, allHits.length);
+      const gen = this.answerDomain(q, domain, ctx, signal, allHits.length, retrieveQ);
       for (;;) {
         const r = await gen.next();
         if (r.done) {
@@ -362,12 +366,13 @@ export class QaService {
     ctx: string | null,
     signal?: AbortSignal,
     refOffset = 0,
+    retrieveQ?: string,
   ): AsyncGenerator<QaEvent, { fullText: string; hits: RetrieverResult[] }> {
     // 检索（FR-005 消费 001 + hybrid_rerank；domain 域过滤防跨域混用文件）
     // 检索失败必须走契约 error 事件（审查 I-2：曾裸抛导致 SSE 断流）
     let hits: RetrieverResult[];
     try {
-      hits = await this.deps.retrieve(q, domain);
+      hits = await this.deps.retrieve(retrieveQ ?? q, domain);
     } catch (e) {
       yield {
         type: "error",
