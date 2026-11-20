@@ -20,15 +20,16 @@ test("§1 骨架：顶栏 + 操作副栏 + 7:5 双栏几何（≥1280px）", asy
   await expect(page.locator('[data-testid="qa-topbar"]')).toBeVisible();
   await expect(page.locator('[data-testid="qa-topbar"]')).toContainText("非官方声明");
   await expect(page.locator('[data-testid="qa-topbar"]')).toContainText("郑州政策问答");
-  await expect(page.locator('[data-testid="qa-topbar"]')).toContainText("非官方 · 毕业与求职项目");
+  await expect(page.locator('[data-testid="qa-topbar"]')).toContainText("非官方 · 学术研究项目");
   await expect(page.locator('[data-testid="qa-topbar-avatar"]')).toBeVisible();
   // 副栏：会话徽章常驻；0 轮多轮记忆隐藏
   await expect(page.locator('[data-testid="qa-subheader"]')).toContainText("免登录游客会话");
   await expect(page.locator('[data-testid="qa-subheader-turns"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="qa-subheader-reset"]')).toContainText("清空重置会话");
-  // 7:5 双栏几何（LEARNINGS 004：几何断言优于类名断言）
+  // 7:5 双栏几何（LEARNINGS 004：几何断言优于类名断言；
+  // a1a0514 空状态提交移除 .chat-area class，改用稳定 testid）
   const ratio = await page.evaluate(() => {
-    const grid = document.querySelector(".chat-area");
+    const grid = document.querySelector('[data-testid="qa-chat-grid"]');
     if (!grid) return null;
     const cols = grid.children;
     if (cols.length < 2) return null;
@@ -76,7 +77,7 @@ test("§2 引用中心头部：标题 + 核验基准徽章 + 空态文案", asyn
   const rail = page.locator('[data-testid="qa-citation-rail"]');
   await expect(rail).toContainText("引用溯源与时效审核中心");
   await expect(rail).toContainText("核验基准：2026-11-11");
-  await expect(rail).toContainText("引用来源将在回答完成后显示");
+  await expect(rail).toContainText("等待提问触发溯源引擎");
 });
 
 // ---- §3 已废止对比卡（US3，live） ----

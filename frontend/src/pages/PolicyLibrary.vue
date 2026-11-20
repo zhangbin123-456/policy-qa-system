@@ -10,7 +10,7 @@
  */
 import { onMounted, ref } from "vue";
 import { ElInput, ElPagination, ElTable, ElTableColumn } from "element-plus";
-import DisclaimerBar from "../components/DisclaimerBar.vue";
+import QaTopBar from "../components/QaTopBar.vue";
 import ValidityBadge from "../components/ValidityBadge.vue";
 import { fetchTimed } from "../lib/fetch-timeout";
 import { linkNavigate, LIB_BACK_QUERY_KEY } from "../router";
@@ -105,6 +105,23 @@ const error = ref("");
 /** 竞态守卫：后发请求先回时丢弃过期响应（审查：筛选连点错序覆盖） */
 let fetchSeq = 0;
 
+/** 2026-11-20 裁决：三页统一 header——已收录=全库全部文件数（meta.total，与筛选无关）、
+ *  更新日期=meta.last_updated（替代原「列表 total + 时效口径动态后缀」） */
+const metaTotal = ref(0);
+const lastUpdated = ref("");
+
+async function fetchMeta(): Promise<void> {
+  try {
+    const res = await fetchTimed("/policies/meta");
+    if (!res.ok) return;
+    const body = (await res.json()) as { last_updated: string | null; total: number };
+    lastUpdated.value = body.last_updated ?? "";
+    metaTotal.value = body.total ?? 0;
+  } catch {
+    // 失败：计数隐藏（0）、日期显示"暂无数据"（与首页/问答页同口径）
+  }
+}
+
 function buildListUrl(cat: string, val: string, p: number): string {
   let url = `/policies?category=${encodeURIComponent(cat)}` +
     `&validity=${encodeURIComponent(val)}&page=${p}&page_size=20`;
@@ -168,6 +185,7 @@ onMounted(() => {
   syncUrl();
   void fetchList();
   void fetchCounts();
+  void fetchMeta();
 });
 
 /** 审查三轮 #2：筛选/分页变化 replaceState 同步 URL（F5 按 URL 恢复，状态不静默丢失）。
@@ -241,18 +259,14 @@ function saveLibQuery(e: MouseEvent, url: string): void {
 
 <template>
   <div class="min-h-screen bg-slate-50">
-    <!-- 非官方声明顶栏（FR-008；四轮 #20 共享 DisclaimerBar） -->
-    <DisclaimerBar>
-      <template #right>
-        <!-- 审查 7：标签随时效口径动态（all/repealed 下「现行」失真） -->
-        <span class="font-mono text-[11px]">
-          已收录：{{ total }} 份{{
-            validity === "current" ? "现行政策条目" : validity === "repealed" ? "废止政策条目" : "政策条目（含未确认）"
-          }}
-        </span>
-      </template>
-    </DisclaimerBar>
-    <main class="mx-auto max-w-7xl px-6 py-6">
+    <!-- 全站共享固定顶栏（2026-11-20 裁决：三页统一 QaTopBar；
+         已收录=meta.total 全库文件数，与筛选状态无关） -->
+    <QaTopBar
+      current-path="/policies"
+      :total="metaTotal"
+      :updated-at="lastUpdated"
+    />
+    <main class="mx-auto max-w-7xl px-6 py-6 pt-32">
       <h1 class="mb-4 text-[20px] font-semibold leading-7 text-slate-900">
         政策知识库
       </h1>

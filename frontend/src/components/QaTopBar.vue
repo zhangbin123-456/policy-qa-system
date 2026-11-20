@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * QaTopBar：问答页固定顶栏（007 T004，FR-001/002/004）。
+ * QaTopBar：全站共享固定顶栏（007 T004 问答页产物，2026-11-20 用户裁决推广到
+ * 首页/问答页/政策库三页统一展示）。
  *
- * 形态对齐 design-reference ai/code.html 顶栏 + HomePage 既有裁决口径
- * （LEARNINGS 006：导航文案「智能政策问答」为用户裁决产物，不采用设计图
- * 「AI 政策问答」）：
+ * 形态对齐 design-reference ai/code.html 顶栏 + 既有裁决口径：
  * - 声明条：复用 DisclaimerBar variant="page" + right 插槽
- *   （更新日期=site-footer.baselineDate 日期部分、已收录=total prop 真实计数）
- * - 品牌区：gavel 方块 + 名称 + 「非官方 · 毕业与求职项目」徽章 + PRD 副标
+ *   （更新日期=updatedAt prop 动态 meta.last_updated、已收录=total prop 真实计数）
+ * - 品牌区：gavel 方块 + 名称 + 「非官方 · 学术研究项目」徽章 + PRD 副标
+ *   （徽章文案 2026-11-20 裁决统一为首页既有口径）
  * - 导航三项：当前页高亮（aria-current）
  * - 域切换：跳 /policies?category=（004 契约既有参数，政策库筛选联动）
  * - 头像：纯 person 图标（无登录语义，预审表 R10）
@@ -15,21 +15,19 @@
  */
 import DisclaimerBar from "./DisclaimerBar.vue";
 import { qaNavItems, qaDomainItems, QA_TAGLINE } from "../config/qa-topbar";
-import { siteFooter } from "../config/site-footer";
 import { linkNavigate } from "../router";
 
 withDefaults(
   defineProps<{
-    /** 当前路径（高亮判定；由 QaPage 传 window.location.pathname） */
+    /** 当前路径（高亮判定；由页面传 window.location.pathname） */
     currentPath?: string;
-    /** 已收录真实计数（/policies 接口 total；0=未加载，隐藏计数点） */
+    /** 已收录真实计数（/policies/meta 接口 total；0=未加载，隐藏计数点） */
     total?: number;
+    /** 数据更新日期（/policies/meta 接口 last_updated；空=显示「暂无数据」） */
+    updatedAt?: string;
   }>(),
-  { currentPath: "", total: 0 },
+  { currentPath: "", total: 0, updatedAt: "" },
 );
-
-/** baselineDate「数据校验基准日：2026-11-11」→ 日期部分 */
-const updatedAt = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baselineDate;
 </script>
 
 <template>
@@ -43,7 +41,9 @@ const updatedAt = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baseline
         <p class="flex items-center gap-4 font-mono text-xs text-slate-600">
           <span class="inline-flex items-center gap-1">
             <span class="h-1.5 w-1.5 rounded-full bg-[#006398]" aria-hidden="true"></span>
-            更新日期：{{ updatedAt }}
+            <span data-testid="last-updated">
+              更新日期：{{ updatedAt || "暂无数据" }}
+            </span>
           </span>
           <span
             v-if="total > 0"
@@ -51,7 +51,7 @@ const updatedAt = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baseline
             class="inline-flex items-center gap-1"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-[#1E40AF]" aria-hidden="true"></span>
-            已收录：{{ total }} 份
+            已收录：{{ total }} 份政策文件
           </span>
         </p>
       </template>
@@ -72,7 +72,7 @@ const updatedAt = siteFooter.baselineDate.split("：")[1] ?? siteFooter.baseline
               郑州政策问答
             </span>
             <span class="rounded bg-blue-50 px-1.5 py-1 font-mono text-[11px] text-slate-600">
-              非官方 · 毕业与求职项目
+              非官方 · 学术研究项目
             </span>
           </span>
           <span class="hidden text-xs text-slate-500 sm:inline">{{ QA_TAGLINE }}</span>

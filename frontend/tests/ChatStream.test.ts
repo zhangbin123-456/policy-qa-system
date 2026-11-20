@@ -84,7 +84,7 @@ describe("ChatStream 三层容器（DESIGN.md §StreamingQAStream）", () => {
     // 007 T012：结论先行块灰底 banner（code.html 渲染效果，research R8）
     expect(conclusion.classes()).toContain("bg-slate-50");
     expect(conclusion.classes()).not.toContain("border-l-4");
-    expect(conclusion.text()).toContain("输入问题开始查询");
+    expect(conclusion.text()).toContain("您好！我是郑州民生政策研判助手");
     // T006：002 的引用来源占位块移除，引用清单归 003 侧栏（QaPage 组装）
     expect(wrapper.find('[data-testid="qa-breakdown"]').exists()).toBe(false);
     // 007 T012：常驻免责容器移除（内嵌声明见「对话流形态对齐」describe）
@@ -600,7 +600,7 @@ describe("ChatStream 007 reset 与 turn-count", () => {
     (wrapper.vm as unknown as { reset: () => void }).reset();
     await flushPromises();
     expect(wrapper.find('[data-testid="qa-user-bubble"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("输入问题开始查询");
+    expect(wrapper.text()).toContain("您好！我是郑州民生政策研判助手");
     const counts = (wrapper.emitted("turn-count") ?? []).map(([n]) => n);
     expect(counts[counts.length - 1]).toBe(0);
     // reset 后引用清空（emits citations 空数组——QaPage 侧栏联动清空）

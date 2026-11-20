@@ -32,7 +32,7 @@ test("§2 T006 回归：无 ?q= 进入问答页不自动提交", async ({ page }
   await page.waitForTimeout(1500); // 给足误触发窗口（若有自动提交会出用户气泡）
   await expect(page.locator("[data-testid=qa-user-bubble]")).toHaveCount(0);
   await expect(page.locator('[data-testid="qa-conclusion"]').first())
-    .toContainText("输入问题开始查询");
+    .toContainText("您好！我是郑州民生政策研判助手");
 });
 
 liveQa("§2 T007：首页搜索提交 → 直达问答自动提问（FR-002）", async ({ page }) => {

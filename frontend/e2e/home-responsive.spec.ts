@@ -62,7 +62,7 @@ test("审查三轮 #5：极窄屏（320px）固定 header 不遮挡 hero 标题�
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/");
   const boxes = await page.evaluate(() => {
-    const header = document.querySelector('[data-testid="disclaimer-banner"]');
+    const header = document.querySelector('[data-testid="qa-topbar"]');
     const h1 = document.querySelector("main h1");
     if (!header || !h1) return null;
     const hr = header.getBoundingClientRect();

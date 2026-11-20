@@ -459,6 +459,8 @@ describe("T013 审查修复：韧性（超时 + 竞态守卫）", () => {
     const resolvers: Array<(v: unknown) => void> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      // 2026-11-20：header 统一后挂载多一次 /policies/meta（立即返回，不进挂起队列）
+      if (url.includes("/policies/meta")) return json({ last_updated: "2026-11-20", total: 131 });
       const p = parseParams(url);
       if (p.page_size === "1") return json(countBody(0));
       return new Promise((resolve) => {

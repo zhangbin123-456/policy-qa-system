@@ -59,14 +59,17 @@ const guardExpired = ref<{ doc_no: string; title: string; status: string; repeal
 // ---- 007 T007：顶栏已收录计数 + 副栏轮数 + reset 接线 ----
 const chatRef = ref<InstanceType<typeof ChatStream> | null>(null);
 const subTurns = ref(0);
-/** 已收录真实计数（/policies 接口 total；加载失败/0 隐藏——顶栏不阻塞页面） */
+/** 已收录真实计数（/policies/meta total；2026-11-20 裁决统一）+ 更新日期（meta.last_updated）；
+ *  加载失败：计数 0 隐藏状态点、日期"暂无数据"——顶栏不阻塞页面 */
 const totalCount = ref(0);
+const lastUpdated = ref("");
 onMounted(async () => {
   try {
-    const res = await fetch("/policies");
+    const res = await fetch("/policies/meta");
     if (!res.ok) return;
-    const data = (await res.json()) as { total?: number };
+    const data = (await res.json()) as { total?: number; last_updated?: string | null };
     totalCount.value = typeof data.total === "number" ? data.total : 0;
+    lastUpdated.value = data.last_updated ?? "";
   } catch {
     totalCount.value = 0; // 计数加载失败：隐藏状态点（T004 同口径）
   }
@@ -101,13 +104,14 @@ async function onLocate({ n, msg_index }: { n: number; msg_index: number }): Pro
 <template>
   <div class="qa-page bg-slate-50">
     <!-- 007 顶栏（fixed；含声明条/品牌区/导航/域切换/头像） -->
-    <QaTopBar current-path="/qa" :total="totalCount" />
+    <QaTopBar current-path="/qa" :total="totalCount" :updated-at="lastUpdated" />
 
-    <main class="mx-auto w-full max-w-7xl px-6 pb-16 pt-24">
+    <!-- 2026-11-20 header 统一：pt-32 适配窄断点声明条换行后的两行顶栏高度 -->
+    <main class="mx-auto w-full max-w-7xl px-6 pb-16 pt-32">
       <!-- 007 操作副栏（会话徽章/轮数/清空按钮） -->
       <QaSubHeader :turn-count="subTurns" @reset="onReset" />
 
-      <div class="grid grid-cols-1 gap-6 py-6 lg:grid-cols-12">
+      <div data-testid="qa-chat-grid" class="grid grid-cols-1 gap-6 py-6 lg:grid-cols-12">
         <!-- 主区：对话流（_3 主区布局；007 7/5 分栏） -->
         <div class="lg:col-span-7">
           <ChatStream

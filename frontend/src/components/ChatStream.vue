@@ -676,6 +676,8 @@ async function send(): Promise<void> {
                 class="flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700"
               >
              <span class="h-1.5 w-1.5 rounded-full bg-[#007a55]"></span> 实时就绪
+             <!-- ^ #007a55：Live-Ready Dot 入约（DESIGN.md Semantic Lifecycle Accents，
+                  2026-11-20 用户裁决保留；eslint 白名单已同步） -->
               </span>
             </div>
           <div class="mb-4 mt-2 text-sm leading-relaxed text-slate-500">

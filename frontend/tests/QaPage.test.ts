@@ -490,7 +490,7 @@ describe("QaPage 问答页", () => {
     await flushPromises();
     expect(wrapper.text()).not.toContain("郑州住房公积金提取管理办法实施细则");
     const sidebar = wrapper.findComponent({ name: "CitationSidebar" });
-    expect(sidebar.text()).toContain("引用来源将在回答完成后显示");
+    expect(sidebar.text()).toContain("等待提问触发溯源引擎");
     resolveSlow();
     await waitFor(() => wrapper.text().includes("郑州市基本医疗保险住院报销办法"));
     Object.defineProperty(window, "location", { value: originalLocation, writable: true });

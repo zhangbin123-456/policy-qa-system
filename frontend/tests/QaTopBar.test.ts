@@ -6,25 +6,32 @@ import { qaNavItems, qaDomainItems, QA_TAGLINE } from "../src/config/qa-topbar";
 // 007 T004 验证（FR-001/002/004）：fixed 顶栏——声明条（已收录真实计数 +
 // 更新日期）+ 品牌区 + 导航三项当前页高亮 + 域切换跳政策库筛选 + 头像纯图标；
 // 无明暗切换、无 GitHub（预审表 R8/R9）。
+// 2026-11-20 用户裁决：全站三页统一 header——徽章统一「学术研究项目」、
+// 更新日期改动态 meta.last_updated（updatedAt prop）、计数文案「已收录：N 份政策文件」。
 
-describe("QaTopBar 问答页顶栏", () => {
-  test("声明条：非官方声明文案 + 更新日期（baselineDate 日期部分）", () => {
-    const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128 } });
+describe("QaTopBar 全站共享顶栏", () => {
+  test("声明条：非官方声明文案 + 更新日期（updatedAt prop 动态值）", () => {
+    const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128, updatedAt: "2026-11-19" } });
     expect(w.text()).toContain("非官方声明");
-    expect(w.text()).toContain("更新日期：2026-11-11");
+    expect(w.text()).toContain("更新日期：2026-11-19");
   });
 
-  test("已收录计数：total prop 渲染；0/未加载时不渲染计数点", () => {
+  test("更新日期缺省：显示「暂无数据」不显示误导日期", () => {
     const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128 } });
-    expect(w.text()).toContain("已收录：128 份");
+    expect(w.text()).toContain("更新日期：暂无数据");
+  });
+
+  test("已收录计数：total prop 渲染「N 份政策文件」；0/未加载时不渲染计数点", () => {
+    const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128 } });
+    expect(w.text()).toContain("已收录：128 份政策文件");
     const w0 = mount(QaTopBar, { props: { currentPath: "/qa", total: 0 } });
     expect(w0.find('[data-testid="qa-topbar-total"]').exists()).toBe(false);
   });
 
-  test("品牌区：名称 + 非官方徽章 + 副标（PRD 口径，无「社保」「户籍」）", () => {
+  test("品牌区：名称 + 非官方徽章（学术研究项目，2026-11-20 裁决）+ 副标（PRD 口径）", () => {
     const w = mount(QaTopBar, { props: { currentPath: "/qa", total: 128 } });
     expect(w.text()).toContain("郑州政策问答");
-    expect(w.text()).toContain("非官方 · 毕业与求职项目");
+    expect(w.text()).toContain("非官方 · 学术研究项目");
     expect(w.text()).toContain(QA_TAGLINE);
     expect(w.text()).not.toContain("社保");
     expect(w.text()).not.toContain("户籍");

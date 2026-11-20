@@ -2,7 +2,8 @@
 /**
  * HomePage：分类导航首页（005 T004，FR-001/007 呈现，AC-F4-01 六要素）。
  *
- * 六要素：① 固定"非官方产品"声明条（含数据日期+收录数状态点）
+ * 六要素：① 全站共享固定顶栏 QaTopBar（2026-11-20 用户裁决三页统一 header；
+ * 更新日期=meta.last_updated、已收录=meta.total 全部文件数）
  * ② 大搜索框（占位文案 = home-config）③ 三分类卡片（CategoryCard）
  * ④ 高频问题区（006 T009：20 题 QuestionGrid）⑤ 政策库入口（nav + hero 快捷卡）
  * ⑥ 数据更新日期（GET /policies/meta，失败/null → "暂无数据"）。
@@ -17,9 +18,9 @@
  */
 import { onMounted, ref } from "vue";
 import CategoryCard from "../components/CategoryCard.vue";
-import DisclaimerBar from "../components/DisclaimerBar.vue";
 import MetricsBoard from "../components/MetricsBoard.vue";
 import OfficialLinks from "../components/OfficialLinks.vue";
+import QaTopBar from "../components/QaTopBar.vue";
 import QuestionGrid from "../components/QuestionGrid.vue";
 import { homeConfig } from "../config/home-config";
 import { demoQuestions } from "../config/demo-questions";
@@ -27,15 +28,15 @@ import { metrics } from "../config/metrics";
 import { officialLinks } from "../config/official-links";
 import { fetchTimed } from "../lib/fetch-timeout";
 import { isValidQuestion } from "../lib/question";
-import { navigate, linkNavigate } from "../router";
+import { navigate } from "../router";
 
 /** 006 T010：hero 热搜快捷按钮组（用户验收反馈：仅 3 条，三域各 1） */
 const hotQuestions = demoQuestions.filter((q) => [2, 8, 14].includes(q.id));
 
 const lastUpdated = ref("");
-/** 四轮 #14：收录数用现行口径（meta.current_total；2026-11-09 用户裁决，
- *  与政策库默认「现行政策条目」一致） */
-const currentTotal = ref(0);
+/** 已收录=全部文件数（meta.total；2026-11-20 用户裁决：header 计数改全量口径，
+ *  替代四轮 #14 的现行口径 current_total） */
+const totalCount = ref(0);
 const searchText = ref("");
 const searchHint = ref("");
 
@@ -46,7 +47,7 @@ onMounted(async () => {
     if (!res.ok) return; // 失败 → 保持空串，渲染"暂无数据"
     const body = (await res.json()) as { last_updated: string | null; total: number; current_total: number };
     lastUpdated.value = body.last_updated ?? "";
-    currentTotal.value = body.current_total ?? 0;
+    totalCount.value = body.total ?? 0;
   } catch {
     // 网络错误同样走"暂无数据"
   }
@@ -85,57 +86,12 @@ function goSubcategory(word: string): void {
 
 <template>
   <div data-testid="home-page" class="min-h-screen bg-slate-50">
-    <!-- ① 固定声明条 + logo/nav（滚动仍可见，宪法 IV） -->
-    <header
-      data-testid="disclaimer-banner"
-      class="fixed top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur-md"
-    >
-      <DisclaimerBar variant="home">
-        <template #right>
-          <p class="flex items-center gap-4 font-mono text-xs text-slate-600">
-            <span class="inline-flex items-center gap-1">
-              <span class="h-1.5 w-1.5 rounded-full bg-[#006398]" aria-hidden="true"></span>
-              <span data-testid="last-updated">
-                更新日期：{{ lastUpdated || "暂无数据" }}
-              </span>
-            </span>
-            <span class="inline-flex items-center gap-1">
-              <span class="h-1.5 w-1.5 rounded-full bg-[#1E40AF]" aria-hidden="true"></span>
-              <span v-if="currentTotal > 0">已收录：{{ currentTotal }} 份现行政策条目</span>
-              <span v-else>已收录：暂无</span>
-            </span>
-          </p>
-        </template>
-      </DisclaimerBar>
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-        <div class="flex items-center gap-3">
-          <span class="flex h-10 w-10 items-center justify-center rounded-md bg-[#1E40AF] text-white shadow-sm" aria-hidden="true">
-            <span class="material-symbols-outlined text-[24px]">gavel</span>
-          </span>
-          <div class="flex flex-col">
-            <span class="flex items-center gap-2">
-              <span class="text-base font-semibold tracking-tight text-[#1E40AF]">郑州政策问答</span>
-              <span class="rounded bg-blue-50 px-1 py-1 font-mono text-[11px] text-slate-600">非官方 · 学术研究项目</span>
-            </span>
-            <span class="hidden text-xs text-slate-500 sm:inline">公积金 · 医保 · 落户政策，官方原文溯源与时效核验</span>
-          </div>
-        </div>
-        <nav class="flex items-center gap-6 text-sm" aria-label="站内导航">
-          <span class="font-semibold text-[#1E40AF]" aria-current="page">首页</span>
-          <a
-            href="/qa"
-            class="text-slate-600 transition-colors hover:text-slate-900"
-            @click="linkNavigate($event, '/qa')"
-          >智能政策问答</a>
-          <a
-            data-testid="library-entry"
-            href="/policies"
-            class="text-slate-600 transition-colors hover:text-slate-900"
-            @click="linkNavigate($event, '/policies')"
-          >政策库</a>
-        </nav>
-      </div>
-    </header>
+    <!-- ① 全站共享固定顶栏（2026-11-20 裁决：首页/问答页/政策库统一 QaTopBar） -->
+    <QaTopBar
+      current-path="/"
+      :total="totalCount"
+      :updated-at="lastUpdated"
+    />
 
     <main class="mx-auto max-w-7xl px-6 pb-16 pt-44" style="padding-bottom: 0;">
       <!-- hero：标题 + 副标 + 热搜快捷按钮 + 大搜索框（对齐 _1） -->

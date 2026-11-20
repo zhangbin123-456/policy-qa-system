@@ -32,8 +32,8 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
-    // ① 非官方声明条
-    const banner = w.find('[data-testid="disclaimer-banner"]');
+    // ① 非官方声明条（2026-11-20 裁决：三页统一 QaTopBar）
+    const banner = w.find('[data-testid="qa-topbar"]');
     expect(banner.exists()).toBe(true);
     expect(banner.text()).toContain("非官方声明");
     expect(banner.text()).toContain("学术研究项目");
@@ -47,19 +47,20 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     // ④ 高频问题区（006 T009：12 条 FaqList → 20 题 QuestionGrid，设计内变更）
     const faq = w.findAll('[data-testid="question-item"]');
     expect(faq.length).toBe(20);
-    // ⑤ 政策库入口
-    const libLink = w.find('[data-testid="library-entry"]');
-    expect(libLink.exists()).toBe(true);
-    expect(libLink.attributes("href")).toBe("/policies");
+    // ⑤ 政策库入口（统一 header 导航三项内含 /policies 链接）
+    const navLinks = w.findAll('[data-testid="qa-topbar-nav"]');
+    const libLink = navLinks.find((n) => n.attributes("href") === "/policies");
+    expect(libLink).toBeTruthy();
     // ⑥ 数据更新日期
     expect(w.find('[data-testid="last-updated"]').text()).toContain("2026-11-08");
   });
 
-  test("四轮 #14：首页收录数用现行口径（meta.current_total；2026-11-09 用户裁决）", async () => {
+  test("2026-11-20 裁决：header 已收录=全部文件数（meta.total；替代四轮 #14 现行口径）", async () => {
     installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
-    expect(w.text()).toContain("已收录：120 份现行政策条目");
+    expect(w.text()).toContain("已收录：127 份政策文件");
+    expect(w.text()).not.toContain("现行政策条目");
   });
 
   test("四轮 S3：搜索框 maxlength=200（与 QA 输入框/后端口径一致）", async () => {
@@ -79,11 +80,11 @@ describe("HomePage 六要素（AC-F4-01）", () => {
     expect(window.location.pathname).toBe("/");
   });
 
-  test("声明条 fixed 定位（滚动时仍可见，宪法 IV / US4-AC1）", async () => {
+  test("统一 header fixed 定位（滚动时仍可见，宪法 IV / US4-AC1）", async () => {
     installMeta({ last_updated: "2026-11-08", total: 127, current_total: 120 });
     const w = mount(HomePage);
     await flushPromises();
-    const banner = w.find('[data-testid="disclaimer-banner"]');
+    const banner = w.find('[data-testid="qa-topbar"]');
     expect(banner.classes()).toContain("fixed");
     expect(banner.classes()).toContain("top-0");
   });

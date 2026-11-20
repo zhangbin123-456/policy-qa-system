@@ -68,7 +68,7 @@ describe("CitationSidebar 引用侧栏", () => {
   test("空态：refs 空 + 答案空 → 占位文案，无警示", () => {
     const wrapper = mount(CitationSidebar, { props: { refs: [], answer_text: "" } });
     expect(wrapper.find('[data-testid="citation-warning"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("引用来源将在回答完成后显示");
+    expect(wrapper.text()).toContain("等待提问触发溯源引擎");
   });
 
   test("locate(n)：滚动定位 + 条目 1.8s ring 高亮（样本交互）", async () => {
