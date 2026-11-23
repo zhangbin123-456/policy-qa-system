@@ -118,5 +118,16 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
   });
   app.route("/", qaRoutes(qa));
 
+  // 008 T007：/health 就绪探测（契约 health.md：统一路径、DB SELECT 1、
+  // 依赖不可达即不健康 → 503）。连接池自身 3s 超时快速失败（index.ts）。
+  app.get("/health", async (c) => {
+    try {
+      await pool.query("SELECT 1");
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ ok: false }, 503);
+    }
+  });
+
   return app;
 }

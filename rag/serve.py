@@ -15,6 +15,7 @@ from typing import Callable
 
 import psycopg
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from rag.retrieve.excerpt import extract_excerpts
@@ -23,6 +24,20 @@ from rag.retrieve.historical_intent import detect_historical_intent
 from rag.retrieve.hybrid_rerank import hybrid_rerank
 
 CANDIDATE_K = 30  # filtered_search 候选数（rerank 前，001 契约 §2 top_k 默认值）
+
+
+def db_health(conn) -> bool:
+    """/health 就绪探测（008 T007，契约 health.md）：DB SELECT 1 成功即健康。
+
+    连接已关闭/不可达/查询失败一律 False——依赖不可达即不健康（就绪语义）。
+    conn 为 psycopg3 连接（autocommit 只读连接，无悬空事务）。
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return True
+    except Exception:
+        return False
 
 
 def load_env_file(path: str) -> None:
@@ -260,7 +275,9 @@ def create_app(conn=None, embed_fn: Callable | None = None,
             domain=req.domain)}
 
     @app.get("/health")
-    def health() -> dict:
-        return {"ok": True}
+    def health():
+        if db_health(conn):
+            return {"ok": True}
+        return JSONResponse(status_code=503, content={"ok": False})
 
     return app
