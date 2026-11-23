@@ -1,0 +1,16 @@
+# 008 构建上下文卫生：密钥/依赖/产物绝不进镜像构建上下文
+.git
+.env
+.env.local
+.env.*
+node_modules
+dist
+.vite
+__pycache__
+*.pyc
+.venv
+test-results
+data
+docs
+.devstack
+.worktrees
