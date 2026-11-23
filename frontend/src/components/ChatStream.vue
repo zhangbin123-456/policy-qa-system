@@ -554,7 +554,6 @@ async function send(): Promise<void> {
                    007 T012：打字机光标方块（FR-013） -->
               <span
                 v-if="i === messages.length - 1 && (streaming || typingActive)"
-                class="font-semibold text-slate-900"
               >{{ typingShown }}<span
                 v-if="typingActive"
                 data-testid="qa-typing-cursor"
