@@ -1,0 +1,27 @@
+# 008 T013：开发叠加文件——本地默认口令 + 127.0.0.1 端口绑定
+# 用法：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# 注意：文件名刻意不是 docker-compose.override.yml——override 会被 compose
+# 无条件自动加载，生产机 clone 仓库后 `docker compose up` 会静默带上开发默认
+# 口令与端口绑定（clarify D-6 裁决：显式 -f 叠加）。
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policy_dev_pw}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+  migrate:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policy_dev_pw}
+  rag:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policy_dev_pw}
+    ports:
+      - "127.0.0.1:${RAG_HOST_PORT:-8100}:8100"
+  backend:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policy_dev_pw}
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-3000}:3000"
+  frontend:
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:80"
