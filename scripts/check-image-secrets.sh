@@ -50,16 +50,22 @@ printf '%s\n' '.env.local' '.env.production' '.credentials.yaml' >> "$PATTERNS"
 
 # 2) docker save → 整包原文扫描（层 tar 未压缩：文件内容、路径名、config 的
 #    Env 字段均以明文出现在 image.tar 中，无需逐层解包）
-docker save "$IMAGE" -o "$TMP/image.tar"
+#    失败重试 1 次：与镜像删改/重建并发时 docker save 可能读到中间态
+#    （实测假阳性一例）；确定性命中重试后仍 FAILED
+attempt=0
+while [ "$attempt" -lt 2 ]; do
+  attempt=$((attempt + 1))
+  docker save "$IMAGE" -o "$TMP/image.tar"
+  if grep -rqlFf "$PATTERNS" "$TMP/image.tar" 2>/dev/null; then
+    if [ "$attempt" -lt 2 ]; then
+      echo "check-image-secrets: HIT on attempt ${attempt}, retrying (transient?)"
+      continue
+    fi
+    echo "check-image-secrets: FAILED (matched secret value or private env filename)"
+    exit 1
+  fi
+  break
+done
 
-found=0
-if grep -rqlFf "$PATTERNS" "$TMP/image.tar" 2>/dev/null; then
-  found=1
-fi
-
-if [ "$found" -ne 0 ]; then
-  echo "check-image-secrets: FAILED (matched secret value or private env filename)"
-  exit 1
-fi
 echo "check-image-secrets: clean (0 hits)"
 exit 0
