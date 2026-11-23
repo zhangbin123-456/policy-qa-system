@@ -23,5 +23,7 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-3000}:3000"
   frontend:
-    ports:
+    # !override：整体替换基线 ports（compose ports 是列表拼接——基线 0.0.0.0:80
+    # 与 dev 127.0.0.1 绑定同端口会自冲突「address already in use」实测）
+    ports: !override
       - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:80"
