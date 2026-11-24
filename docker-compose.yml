@@ -32,7 +32,7 @@ services:
     build:
       context: .
       dockerfile: docker/migrate/Dockerfile
-    image: policy-migrate:${IMAGE_TAG:-local}
+    image: ${REGISTRY_PREFIX:-}policy-migrate:${IMAGE_TAG:-local}
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_HOST_PORT: "5432"
@@ -47,7 +47,7 @@ services:
   rag:
     build:
       context: rag
-    image: policy-rag:${IMAGE_TAG:-local}
+    image: ${REGISTRY_PREFIX:-}policy-rag:${IMAGE_TAG:-local}
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_HOST_PORT: "5432"
@@ -82,7 +82,7 @@ services:
   backend:
     build:
       context: backend
-    image: policy-backend:${IMAGE_TAG:-local}
+    image: ${REGISTRY_PREFIX:-}policy-backend:${IMAGE_TAG:-local}
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_HOST_PORT: "5432"
@@ -118,7 +118,7 @@ services:
   frontend:
     build:
       context: frontend
-    image: policy-frontend:${IMAGE_TAG:-local}
+    image: ${REGISTRY_PREFIX:-}policy-frontend:${IMAGE_TAG:-local}
     ports:
       - "${FRONTEND_HOST_PORT:-80}:80"
     healthcheck:

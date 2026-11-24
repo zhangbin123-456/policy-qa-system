@@ -33,10 +33,13 @@ check_size() {
 }
 
 # 1) 构建（Dockerfile 位于各服务目录；migrate 用根上下文）
-docker build -f backend/Dockerfile  -t "policy-backend:${TAG}"  backend/
-docker build -f rag/Dockerfile      -t "policy-rag:${TAG}"      rag/
-docker build -f frontend/Dockerfile -t "policy-frontend:${TAG}" frontend/
-docker build -f docker/migrate/Dockerfile -t "policy-migrate:${TAG}" .
+# --provenance=false：BuildKit 默认附加 attestation 清单（OCI empty config），
+# ACR 个人版拒收该 manifest class（实测推送报 unknown manifest class）——禁用后
+# 单平台清单直推
+docker build --provenance=false -f backend/Dockerfile  -t "policy-backend:${TAG}"  backend/
+docker build --provenance=false -f rag/Dockerfile      -t "policy-rag:${TAG}"      rag/
+docker build --provenance=false -f frontend/Dockerfile -t "policy-frontend:${TAG}" frontend/
+docker build --provenance=false -f docker/migrate/Dockerfile -t "policy-migrate:${TAG}" .
 
 # 2) 体积门（SC-007 机器化）
 check_size frontend "policy-frontend:${TAG}" 100
