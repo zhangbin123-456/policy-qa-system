@@ -13,13 +13,13 @@
     「已收录」必须同数——两接口对同一谓词 status='现行有效' 计数）
   - current_total ≤ total（现行 ⊆ 全量）
   - last_updated 形状 YYYY-MM-DD 或 null
-503 错误体形状由 dev-stack.sh selftest-005 的 seam-503-meta 编排核对
+503 错误体形状由 compose dev 形态的 seam-503-meta 编排核对（dev-stack.sh 已删除）
 （停 backend 实例后经代理断言，同 004 的 seam_503 模式）。
 空数据 null 分支不在本脚本（破坏真实数据）——由 backend policies-meta.test.ts
 scratch DB 单测覆盖，本脚本不伪造。
 
 用法（repo 根）：python scripts/contract-diff-005.py
-前置：dev-stack.sh up（PG+backend:3000+frontend:5173 已起）。
+前置：compose dev 形态已起（docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d；PG+backend:3000+frontend:5173）。
 输出 ASCII 标记（LEARNINGS：Windows GBK 控制台勿打印非 ASCII）。
 退出码：0=全部对账通过；1=存在 FAIL。
 """

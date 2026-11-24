@@ -8,7 +8,7 @@
 流规则按 002 契约 §2 五类流断言（正常/降级/兜底/检索失败/拒答）。
 
 用法（worktree 根）：python scripts/contract-diff.py
-前置：rag(:8100) + backend(:3000) + PG 已起（dev-stack.sh up 或手动起）。
+前置：rag(:8100) + backend(:3000) + PG 已起（compose dev 形态或手动起）。
 输出 ASCII 标记（LEARNINGS：Windows GBK 控制台勿打印非 ASCII）。
 退出码：0=全部对账通过；1=存在 FAIL。
 """

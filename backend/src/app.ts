@@ -116,6 +116,8 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
     sessionStore: new SessionStore(), // 内存态游客会话（FR-004，进程级单例）
     // FR-007：初始 0.5，评测集标定后调整（T012）；QA_THRESHOLD env 便于 dev 验证
     threshold: opts.qaThreshold ?? parseThreshold(process.env.QA_THRESHOLD),
+    // 008 裁决 4：零通道=密钥缺配 → error 缺配提示（装配点，勿丢）
+    hasProviders: () => gateway.providerCount > 0,
   });
   app.route("/", qaRoutes(qa));
 

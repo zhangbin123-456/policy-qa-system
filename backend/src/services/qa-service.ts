@@ -112,11 +112,21 @@ export interface QaDeps {
   sessionStore: SessionStore;
   /** 相关性阈值（FR-007，初始 0.5 可配置） */
   threshold?: number;
+  /** 模型通道是否可用（008 裁决 4：零通道=密钥缺配 → error 缺配提示而非降级卡） */
+  hasProviders?: () => boolean;
 }
 
 /** 契约 §1 / quickstart §7 固定文案 */
 export const ERROR_TOO_LONG = "问题过长，请精简后重试";
 export const ERROR_EMPTY = "请输入政策问题";
+
+/** 008 裁决 4（2026-11-24）：模型密钥缺配的明确提示（与降级卡区分——
+ * 降级卡=临时故障语义；缺配=配置问题，修复前不可用，必须明示） */
+export const CONFIG_MISSING_MESSAGE =
+  "问答服务配置缺失（模型密钥未配置），暂无法生成回答，请检查部署配置后重试，" +
+  "或通过官方渠道查询：郑州住房公积金管理中心（gjj.zhengzhou.gov.cn）、" +
+  "郑州市医疗保障局（ylbz.zhengzhou.gov.cn）、" +
+  "郑州市公安局户政（gaj.zhengzhou.gov.cn）。";
 
 /** 契约 §5 域外拒答（官方渠道按三域入口列出） */
 export const REJECT_TEXT =
@@ -241,7 +251,9 @@ function historyText(turns: { question: string; answer: string }[]): string {
 }
 
 export class QaService {
-  constructor(private deps: QaDeps) {}
+  constructor(private deps: QaDeps) {
+    this.deps.hasProviders = deps.hasProviders ?? (() => true);
+  }
 
   async *ask(
     question: string,
@@ -392,6 +404,13 @@ export class QaService {
     const topScore = Math.max(...hits.map((h) => h.score));
     if (topScore < threshold) {
       yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
+      return { fullText: "", hits: [] };
+    }
+
+    // 008 裁决 4：模型密钥缺配（零通道）→ error 缺配提示；
+    // 与降级卡（临时故障）语义区分：缺配修复前不可用，必须明示
+    if (!this.deps.hasProviders()) {
+      yield { type: "error", message: CONFIG_MISSING_MESSAGE };
       return { fullText: "", hits: [] };
     }
 

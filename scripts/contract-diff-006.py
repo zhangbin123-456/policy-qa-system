@@ -13,7 +13,7 @@ items 行含 source_url）；
 退出码：0=全部对账通过；1=存在 FAIL。
 
 用法（repo 根）：python scripts/contract-diff-006.py
-前置：dev-stack.sh up（PG+backend:3000+frontend:5173 已起）。
+前置：compose dev 形态已起（docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d；PG+backend:3000+frontend:5173）。
 """
 import json
 import sys

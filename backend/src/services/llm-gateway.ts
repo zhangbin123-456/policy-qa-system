@@ -41,6 +41,11 @@ export class LlmGateway {
   private timeoutMs: number;
   private fetchFn: typeof fetch;
 
+  /** 可用通道数（008 裁决 4：零通道=密钥缺配，问答须发缺配提示） */
+  get providerCount(): number {
+    return this.providers.length;
+  }
+
   constructor(opts: LlmGatewayOptions) {
     this.providers = opts.providers;
     this.systemPrompt = opts.systemPrompt;

@@ -11,7 +11,7 @@
 错误体（404「政策文件不存在」）按 FE 假设逐项验证。
 
 用法（repo 根）：python scripts/contract-diff-004.py
-前置：dev-stack.sh up（PG+backend:3000+frontend:5173 已起）。
+前置：compose dev 形态已起（docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d；PG+backend:3000+frontend:5173）。
 输出 ASCII 标记（LEARNINGS：Windows GBK 控制台勿打印非 ASCII）。
 退出码：0=全部对账通过；1=存在 FAIL。
 """
