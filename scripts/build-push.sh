@@ -19,11 +19,15 @@ if [ -z "$TAG" ]; then
 fi
 echo "==> IMAGE_TAG=$TAG"
 
-# 体积门：实测体积（uncompressed Size）≤ 分级上限；超限打印实测值并中止
+# 体积门：实测体积（uncompressed Size）≤ 分级上限；超限/不可测均中止
+# （code-review：inspect 失败曾回落 0MB 假绿——改为 fail-closed）
 check_size() {
   local name="$1" image="$2" limit_mb="$3"
   local bytes mb
-  bytes="$(docker image inspect "$image" --format '{{.Size}}' 2>/dev/null || echo 0)"
+  if ! bytes="$(docker image inspect "$image" --format '{{.Size}}' 2>/dev/null)"; then
+    echo "FAILED: cannot inspect ${image} — 体积门 fail-closed" >&2
+    return 1
+  fi
   mb=$((bytes / 1024 / 1024))
   echo "==> size gate: ${name} = ${mb}MB (limit ${limit_mb}MB)"
   if [ "$mb" -gt "$limit_mb" ]; then

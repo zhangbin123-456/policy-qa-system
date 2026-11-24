@@ -7,7 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
  * 仅兼容 ≥768px）。firefox/webkit 为后续可扩展项。
  *
  * webServer：vite(:5173) + backend(:3000) 自动起停；
- * 前置：PG 需外部已起（docker compose up -d --wait，见项目 dev-stack.sh）。
+ * 前置：PG 需外部已起（docker compose up -d --wait，见项目 compose dev 形态）。
  */
 export default defineConfig({
   testDir: "./e2e",

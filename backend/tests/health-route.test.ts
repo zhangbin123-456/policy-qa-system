@@ -9,7 +9,7 @@ import { createApp } from "../src/app";
  * - DB 不可达：503 {"ok":false}（依赖不可达即不健康——就绪语义，非存活语义）
  * scratch DB：test_008_health（与其他 suite 隔离防串扰）
  */
-const TEST_DB = "test_008_health";
+const TEST_DB = "test_008_health_bun";
 
 describe("GET /health", () => {
   let admin: Pool;

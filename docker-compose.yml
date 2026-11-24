@@ -2,7 +2,9 @@
 # 开发便利项见 docker-compose.dev.yml（-f 显式叠加；勿做成 override 自动加载）
 # 契约：specs/008-dockerize-and-deploy/contracts/compose-services.md
 # 密钥注入：项目目录 .env 插值（docker compose 自动读取），不进仓库不进镜像
-name: policy-qa
+# 项目名：默认 policy-qa；worktree 会话设 COMPOSE_PROJECT_NAME 隔离
+# （code-review 2026-11-24：固定名曾致各 checkout 共享容器与数据卷）
+name: ${COMPOSE_PROJECT_NAME:-policy-qa}
 
 services:
   postgres:

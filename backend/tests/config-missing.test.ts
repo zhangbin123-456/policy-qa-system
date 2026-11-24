@@ -99,4 +99,32 @@ describe("缺配提示（gateway 零通道）", () => {
     expect(events.some((e) => e.type === "degrade")).toBe(true);
     expect(events.some((e) => e.type === "error")).toBe(false);
   });
+
+  test("缺配优先级：检索失败也不得吞掉缺配提示（code-review 2026-11-24）", async () => {
+    const pool = new Pool({
+      host: "127.0.0.1",
+      port: 1,
+      user: "u",
+      password: "p",
+      database: "d",
+      connectionTimeoutMillis: 500,
+    });
+    // 全密钥缺失场景：rag embedding 同样失败 → 检索会抛「检索服务不可用」；
+    // 缺配检查必须在检索之前，用户才拿得到真正的缺配提示
+    const app = createApp(pool, {
+      qaGateway: new LlmGateway({ providers: [], systemPrompt: QA_SYSTEM_PROMPT }),
+      qaRetrieve: async () => {
+        throw new Error("embedding 全部通道失败");
+      },
+    });
+    const res = await app.request("http://x/qa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "租房提取公积金需要什么材料" }),
+    });
+    const events = parseSse(await res.text());
+    const err = events.find((e) => e.type === "error");
+    expect(err).toBeDefined();
+    expect(err!.message).toContain("配置缺失");
+  });
 });

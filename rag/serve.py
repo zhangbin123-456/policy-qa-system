@@ -10,6 +10,7 @@ import functools
 import json
 import os
 import re
+import threading
 import urllib.request
 from typing import Callable
 
@@ -238,6 +239,25 @@ def rerank_http(question: str, docs: list[dict]) -> list[dict]:
     return docs  # 重排服务不可用：降级回 RRF 原序（不阻塞问答）
 
 
+def ensure_live(conn, connect_fn):
+    """连接存活保障（code-review 2026-11-24）：SELECT 1 探活，失败则关旧连、
+    用 connect_fn 重建——postgres 重启后本容器无需重启即自动恢复
+    （contracts/health.md §4「恢复后自动转回 healthy」）。
+
+    探活失败的原因（连接关闭/服务重启/网络抖动）统一按「旧连已死」处理。
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return conn
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return connect_fn()
+
+
 class RetrieveRequest(BaseModel):
     question: str
     top_k: int = 5
@@ -251,33 +271,52 @@ def create_app(conn=None, embed_fn: Callable | None = None,
     """FastAPI 应用工厂；依赖注入便于集成测试与生产组装。
 
     conn=None 时按环境变量自建 PG 连接（uvicorn --factory 启动用）。
+    路由为同步 def（FastAPI 线程池并发）——单连接共享须持锁串行化
+    （code-review 2026-11-24：曾与 /health 并发交错致连接竞态）。
     """
     for env_file in _default_env_files():
         load_env_file(env_file)
-    if conn is None:
-        conn = psycopg.connect(
+
+    def _connect():
+        return psycopg.connect(
             host=os.environ.get("POSTGRES_HOST", "127.0.0.1"),
             port=int(os.environ.get("POSTGRES_HOST_PORT", "55432")),
             user=os.environ.get("POSTGRES_USER", "postgres"),
-            password=os.environ.get("POSTGRES_PASSWORD", "policy_dev_pw"),
+            # 生产无默认口令（code-review：与 backend 对齐，缺配即失败，
+            # 不再静默回退 policy_dev_pw；开发口令由 compose dev 叠加注入）
+            password=os.environ.get("POSTGRES_PASSWORD", ""),
             dbname=os.environ.get("POSTGRES_DB", "postgres"),
             autocommit=True)  # 检索只读连接：防 idle-in-transaction 悬空事务
+
+    if conn is None:
+        conn = _connect()
+
+    _lock = threading.Lock()
+
+    def _live():
+        nonlocal conn
+        conn = ensure_live(conn, _connect)
+        return conn
+
     app = FastAPI(title="rag-retrieve")
     _embed = embed_fn or (lambda q: list(embed_cached(q)))
     _rerank = rerank_fn or rerank_cached
 
     @app.post("/retrieve")
     def retrieve(req: RetrieveRequest) -> dict:
-        return {"hits": retrieve_hits(
-            req.question, conn, _embed, top_k=req.top_k, rerank_fn=_rerank,
-            include_historical=req.include_historical,
-            include_unconfirmed=req.include_unconfirmed,
-            domain=req.domain)}
+        with _lock:
+            return {"hits": retrieve_hits(
+                req.question, _live(), _embed, top_k=req.top_k,
+                rerank_fn=_rerank,
+                include_historical=req.include_historical,
+                include_unconfirmed=req.include_unconfirmed,
+                domain=req.domain)}
 
     @app.get("/health")
     def health():
-        if db_health(conn):
-            return {"ok": True}
-        return JSONResponse(status_code=503, content={"ok": False})
+        with _lock:
+            if db_health(_live()):
+                return {"ok": True}
+            return JSONResponse(status_code=503, content={"ok": False})
 
     return app

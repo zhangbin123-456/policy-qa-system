@@ -380,6 +380,14 @@ export class QaService {
     refOffset = 0,
     retrieveQ?: string,
   ): AsyncGenerator<QaEvent, { fullText: string; hits: RetrieverResult[] }> {
+    // 008 裁决 4：模型密钥缺配（零通道）→ error 缺配提示。
+    // 必须在检索之前：全密钥缺失时 rag embedding 同样失败，若先检索会拿到
+    // 误导性的「检索服务不可用」（code-review 2026-11-24 实测路径）。
+    if (!this.deps.hasProviders()) {
+      yield { type: "error", message: CONFIG_MISSING_MESSAGE };
+      return { fullText: "", hits: [] };
+    }
+
     // 检索（FR-005 消费 001 + hybrid_rerank；domain 域过滤防跨域混用文件）
     // 检索失败必须走契约 error 事件（审查 I-2：曾裸抛导致 SSE 断流）
     let hits: RetrieverResult[];
@@ -404,13 +412,6 @@ export class QaService {
     const topScore = Math.max(...hits.map((h) => h.score));
     if (topScore < threshold) {
       yield { type: "disclaimer", text: DISCLAIMER_PREFIX };
-      return { fullText: "", hits: [] };
-    }
-
-    // 008 裁决 4：模型密钥缺配（零通道）→ error 缺配提示；
-    // 与降级卡（临时故障）语义区分：缺配修复前不可用，必须明示
-    if (!this.deps.hasProviders()) {
-      yield { type: "error", message: CONFIG_MISSING_MESSAGE };
       return { fullText: "", hits: [] };
     }
 

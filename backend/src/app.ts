@@ -104,8 +104,11 @@ export function createApp(pool: Pool, opts: AppOptions = {}): Hono {
   app.route("/", policiesRoutes(pool));
 
   const gateway = opts.qaGateway ?? buildGatewayFromEnv();
-  // 008 T008：容器内以服务名访问 rag（默认 127.0.0.1:8100 保持本机开发语义）
-  const ragUrl = opts.ragUrl ?? process.env.RAG_URL ?? "http://127.0.0.1:8100";
+  // 008 T008：容器内以服务名访问 rag（默认 127.0.0.1:8100 保持本机开发语义）；
+  // 尾斜杠剥除：RAG_URL 带尾斜杠会拼出 //retrieve（code-review 2026-11-24）
+  const ragUrl = (
+    opts.ragUrl ?? process.env.RAG_URL ?? "http://127.0.0.1:8100"
+  ).replace(/\/+$/, "");
   const retrieve = opts.qaRetrieve ?? httpRetrieve(ragUrl);
   const qa = new QaService({
     classify,

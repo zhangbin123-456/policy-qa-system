@@ -5,7 +5,12 @@
 # 用法：bash scripts/check-image-secrets.sh <image> [env-file ...]
 #   env-file 缺省为本目录 .env.local 与 .env（存在才读）。
 #   密钥值只用于构造检索模式，不打印不落盘（模式文件在 mktemp 目录，退出即删）。
-#   零命中 exit 0；命中打印「命中层 + 模式类型」（不打印密钥值本身），exit 1。
+#   零命中 exit 0；命中打印「pattern 序号 + 所在层 blob」并 exit 1。
+#
+# 防护（code-review 2026-11-24 修复）：
+#   - docker save 失败 fail-closed（曾假绿：save 失败 → grep 扫空 tar → clean）
+#   - env 文件 CRLF 行尾剥 \r（曾致密钥模式带 \r 永不命中，静默漏扫）
+#   - 命中时逐层归因：定位密钥所在 layer blob（契约 §5「层号+模式」承诺）
 set -u
 
 IMAGE="${1:-}"
@@ -38,6 +43,7 @@ for f in "${ENV_FILES[@]}"; do
     val="${val%% #*}"
     val="${val#\"}"; val="${val%\"}"
     val="${val#\'}"; val="${val%\'}"
+    val="${val%$'\r'}"   # CRLF 行尾剥除（Windows 保存的 env 文件）
     case "$key" in
       *API_KEY*|*PASSWORD*|*TOKEN*|*SECRET*) ;;
       *) continue ;;
@@ -50,37 +56,39 @@ for f in "${ENV_FILES[@]}"; do
 done
 # 私有配置文件名模式（防未来新增私有配置文件进镜像；永远参与扫描）
 printf '%s\n' '.env.local' '.env.production' '.credentials.yaml' >> "$PATTERNS"
-# 文件名模式的数量（最后 3 行）——命中定位时用索引区分「密钥值」与「文件名」，
-# 不打印密钥内容本身
-FILENAME_PATTERN_COUNT=3
 
-# 2) docker save → 整包原文扫描（层 tar 未压缩：文件内容、路径名、config 的
-#    Env 字段均以明文出现在 image.tar 中，无需逐层解包）
+# 2) docker save（失败 fail-closed）→ 整包原文扫描
+#    （层 tar 未压缩：文件内容、路径名、config 的 Env 字段均以明文出现）
 #    失败重试 1 次：与镜像删改/重建并发时 docker save 可能读到中间态
 #    （实测假阳性一例）；确定性命中重试后仍 FAILED
 attempt=0
+saved=0
 while [ "$attempt" -lt 2 ]; do
   attempt=$((attempt + 1))
-  docker save "$IMAGE" -o "$TMP/image.tar"
-  hit_idx=""
-  idx=0
-  while IFS= read -r p; do
-    idx=$((idx + 1))
-    if grep -rqlF -- "$p" "$TMP/image.tar" 2>/dev/null; then
-      hit_idx="$idx"
-      break
-    fi
-  done < "$PATTERNS"
-  if [ -n "$hit_idx" ]; then
-    if [ "$attempt" -lt 2 ]; then
-      echo "check-image-secrets: HIT pattern #${hit_idx} on attempt ${attempt}, retrying (transient?)"
-      continue
-    fi
-    echo "check-image-secrets: FAILED (pattern #${hit_idx} of $(wc -l < "$PATTERNS") patterns; last ${FILENAME_PATTERN_COUNT} are private-env-filename patterns)"
+  if docker save "$IMAGE" -o "$TMP/image.tar" 2>/dev/null && [ -s "$TMP/image.tar" ]; then
+    saved=1
+    break
+  fi
+  echo "check-image-secrets: docker save failed on attempt ${attempt} (${IMAGE})"
+done
+if [ "$saved" -ne 1 ]; then
+  echo "check-image-secrets: FAILED (cannot docker save ${IMAGE} — fail closed, 不得假绿)"
+  exit 1
+fi
+
+# 3) 命中扫描（逐 pattern；命中时解包逐层归因）
+idx=0
+while IFS= read -r p; do
+  idx=$((idx + 1))
+  if grep -rqlF -- "$p" "$TMP/image.tar" 2>/dev/null; then
+    mkdir -p "$TMP/layers"
+    tar -xf "$TMP/image.tar" -C "$TMP/layers" 2>/dev/null
+    layer="$(grep -rlF -- "$p" "$TMP/layers" 2>/dev/null | head -1)"
+    echo "HIT: pattern #${idx} of $(wc -l < "$PATTERNS") patterns, layer $(basename "$layer" 2>/dev/null || echo unknown)"
+    echo "check-image-secrets: FAILED (matched secret value or private env filename)"
     exit 1
   fi
-  break
-done
+done < "$PATTERNS"
 
 echo "check-image-secrets: clean (0 hits)"
 exit 0
