@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from rag.retrieve.excerpt import extract_excerpts
+from rag.retrieve.excerpt import clip_sentence, extract_excerpts
 from rag.retrieve.filtered_search import filtered_search
 from rag.retrieve.historical_intent import detect_historical_intent
 from rag.retrieve.hybrid_rerank import hybrid_rerank
@@ -128,7 +128,10 @@ def retrieve_hits(
         excerpts = extract_excerpts(content_md, question, top_n=5) if content_md else []
         ex = excerpts[0] if excerpts else {"clause": None, "text": None}
         clause = next((e["clause"] for e in excerpts if e["clause"]), ex["clause"])
-        text = " ".join((e["text"] or "")[:200] for e in excerpts) if excerpts else None
+        # 句子粒度（2026-11-25 修复）：excerpts 已是单句；clip 超限回退句界
+        # 保整句（原 [:200] 硬截会把 chunk 中部关键句截掉，见 excerpt.py 头注）
+        text = (" ".join(clip_sentence(e["text"] or "", 200)
+                         for e in excerpts) if excerpts else None)
         out.append({
             "doc_no": h["doc_no"],
             "title": h["title"],
