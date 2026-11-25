@@ -1,0 +1,6 @@
+# 行尾管控（2026-11-25，线上 migrate exit 2 根因修复）：
+# Windows autocrlf 曾把 migrate.sh checkout 成 CRLF → 打进镜像后
+# dash（#!/bin/sh）报「set: Illegal option -」容器退出码 2。
+# sh 脚本与 Dockerfile 强制 LF（构建产物跨平台一致），其余文件保持 autocrlf。
+*.sh text eol=lf
+Dockerfile* text eol=lf
