@@ -20,7 +20,7 @@
 
 ## 界面预览
 
-![首页：分类导航 + 三域入口 + 高频问题集锦](docs/screenshots/home.png)
+![首页：分类导航 + 三域入口 + 高频问题集锦](assets/home.png)
 
 ---
 
@@ -114,9 +114,8 @@ backend/   Hono API 服务——问答编排、SSE 流式、时效守卫、多�
 frontend/  Vue 3 前端——问答页 / 首页 / 政策库 / 引用溯源侧栏 / 时效对比卡
 rag/       FastAPI 检索服务——embedding、向量 + BM25 混合检索、时效过滤、重排
 docker/    PostgreSQL + pgvector 镜像、迁移脚本
-data/      69 题评测集（含 9 道陷阱题）、采集清单、断言比对报告
+data/      69 题评测集（含 9 道陷阱题）、评测报告
 scripts/   采集 / 解析 / 入库 / 评测 / 构建推送脚本
-specs/     PRD、市场调研、各 feature 规格（speckit 全流程：specify → plan → tasks → 测试）
 ```
 
 ---

@@ -31,3 +31,14 @@ data/raw_samples/
 
 # 008 本机构建辅助工具（crane 等，不入库）
 tools/
+
+#vibe coding产物
+.claude
+.specify
+docs
+specs
+LEARNINGS.md
+CLAUDE.md
+skills-lock.json
+stitch-audit-findings-review.md
+stitch-audit-findings.md
